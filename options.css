@@ -204,6 +204,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color:
 /* Unteroption, die zur Option darüber gehört (eingerückt, ausgegraut wenn diese aus ist) */
 .toggle.sub-option { margin-left: 28px; max-width: 612px; }
 .toggle.sub-option.disabled { opacity: 0.55; }
+/* Gruppe mit Überschrift (ohne eigenen Schalter) und einzeln schaltbaren Unteroptionen */
+.toggle-group { margin-top: 8px; }
+.toggle-group + .toggle { margin-top: 8px; }
+.toggle.group-head { cursor: default; }
 .segmented {
   display: inline-flex;
   flex: none;

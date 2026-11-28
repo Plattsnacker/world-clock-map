@@ -12,7 +12,8 @@ let SHOW_SUN = DEFAULT_SETTINGS.showSun;
 let SHOW_MOON = DEFAULT_SETTINGS.showMoon;
 let SHOW_FLAGS = DEFAULT_SETTINGS.showFlags;
 let CENTER_NOON = DEFAULT_SETTINGS.centerNoon;
-let SHOW_ISS = DEFAULT_SETTINGS.showIss;
+// Sichtbarkeit je Raumstation/Teleskop (satellites.js), z. B. SHOW_SAT.iss.
+let SHOW_SAT = satVisibility(DEFAULT_SETTINGS);
 let TEMP_UNIT = DEFAULT_SETTINGS.tempUnit;
 let CLOCK = DEFAULT_SETTINGS.clock;
 let SHOW_QUAKES = DEFAULT_SETTINGS.showQuakes;
@@ -62,10 +63,13 @@ function canvasColors(t) {
       bolt: t.local,
     },
     labelTemp: mixHex(t.muted, t.text, 0.55),
-    issBody: t.text,
-    issPanel: t.accent,
-    issTrack: rgba(t.text, dark ? 0.45 : 0.55),
-    issTrackPast: rgba(t.text, dark ? 0.18 : 0.25),
+    // Raumstationen und Teleskope: ISS in Theme-Farben, Tiangong (rosé) und Hubble (violett)
+    // in festen Farben, damit sich die Bahnspuren unterscheiden lassen.
+    sat: {
+      iss: satColors(t.text, t.accent, t.text, dark),
+      tiangong: satColors(t.text, dark ? '#ff6f91' : '#d6336c', dark ? '#ff6f91' : '#d6336c', dark),
+      hubble: satColors(t.text, dark ? '#b197fc' : '#7048e8', dark ? '#b197fc' : '#7048e8', dark),
+    },
     // Erdbeben in festem Rot, damit sie sich von Städten und eigener Zeitzone abheben.
     quake: dark ? '#ff5d4f' : '#d7362a',
     grid: rgba(t.text, dark ? 0.07 : 0.1),
@@ -83,6 +87,15 @@ function canvasColors(t) {
   };
 }
 
+function satColors(body, panel, track, dark) {
+  return {
+    body,
+    panel,
+    track: rgba(track, dark ? 0.45 : 0.55),
+    trackPast: rgba(track, dark ? 0.18 : 0.25),
+  };
+}
+
 // ---------- Wetter ----------
 
 async function refreshWeather() {
@@ -92,18 +105,26 @@ async function refreshWeather() {
   render(new Date());
 }
 
-// ---------- ISS ----------
+// ---------- Raumstationen und Teleskope (ISS, Tiangong, Hubble) ----------
 
-let issElements = null;   // Bahnelemente (iss.js), null solange keine geladen sind
-let issLoadedAt = 0;
+// Je Objekt (satellites.js): Bahnelemente, null solange keine geladen sind, und Ladezeitpunkt.
+const sats = Object.fromEntries(SATELLITES.map(s => [s.id, { el: null, loadedAt: 0 }]));
+const anySatShown = () => SATELLITES.some(s => SHOW_SAT[s.id]);
 
-async function refreshIss() {
-  if (!SHOW_ISS) return;
-  issLoadedAt = Date.now();
-  issElements = await fetchIssTle();
+async function refreshSat(sat) {
+  if (!SHOW_SAT[sat.id]) return;
+  const state = sats[sat.id];
+  state.loadedAt = Date.now();
+  state.el = await fetchTle(sat);
   // Ohne Bahnelemente (z. B. offline) nach 15 Minuten erneut versuchen statt erst nach 6 Stunden.
-  if (!issElements) issLoadedAt = Date.now() - ISS_TLE_TTL + 15 * 60 * 1000;
+  if (!state.el) state.loadedAt = Date.now() - TLE_TTL + 15 * 60 * 1000;
   render(new Date());
+}
+
+function refreshSats(onlyMissing = false) {
+  for (const sat of SATELLITES) {
+    if (SHOW_SAT[sat.id] && !(onlyMissing && sats[sat.id].el)) refreshSat(sat);
+  }
 }
 
 // Bahnspur als Linie; an der Kartenkante (Sprung um mehr als die halbe Breite) wird sie unterbrochen.
@@ -119,52 +140,87 @@ function strokeTrack(pts) {
   ctx.stroke();
 }
 
-// Raumstation: Rumpf mit zwei Solarflügeln.
-function drawIss(x, y, s) {
-  ctx.strokeStyle = COLORS.dotStroke;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.stroke();
-  ctx.strokeStyle = COLORS.issBody;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.stroke();
-
-  const pw = s * 0.6, ph = s * 0.8;
-  ctx.fillStyle = COLORS.issPanel;
-  ctx.strokeStyle = COLORS.dotStroke;
-  ctx.lineWidth = 1;
-  for (const px of [x - s, x + s - pw]) {
-    ctx.fillRect(px, y - ph, pw, ph * 2);
-    ctx.strokeRect(px, y - ph, pw, ph * 2);
-  }
-  const b = s * 0.4;
-  ctx.fillStyle = COLORS.issBody;
-  ctx.fillRect(x - b / 2 - 0.5, y - b / 2 - 0.5, b + 1, b + 1);
-  ctx.strokeRect(x - b / 2 - 0.5, y - b / 2 - 0.5, b + 1, b + 1);
+// Gefülltes Rechteck mit hellem bzw. dunklem Rand, damit es auf Land und Meer sichtbar bleibt.
+function satBox(x, y, w, h, fill) {
+  ctx.fillStyle = fill;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
 }
 
-function renderIss(now) {
-  if (!SHOW_ISS || !issElements) return;
-  const t = now.getTime();
-  const pos = issPosition(issElements, t);
-  const period = 86400000 / issElements.n;   // Dauer eines Umlaufs (~92 min)
-
-  // Bahnspur: halber Umlauf zurück (blasser), ein Umlauf voraus (gestrichelt).
+// Verbindungslinie (Gitterträger, Ausleger) mit Rand.
+function satStrut(x0, y0, x1, y1, color) {
+  ctx.strokeStyle = COLORS.dotStroke;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.strokeStyle = color;
   ctx.lineWidth = 1.2;
-  ctx.strokeStyle = COLORS.issTrackPast;
-  ctx.setLineDash([]);
-  strokeTrack(issTrack(issElements, t - period / 2, t));
-  ctx.strokeStyle = COLORS.issTrack;
-  ctx.setLineDash([4, 4]);
-  strokeTrack(issTrack(issElements, t, t + period));
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.strokeStyle = COLORS.dotStroke;
+  ctx.lineWidth = 1;
+}
+
+// ISS: waagerechter Gitterträger mit Solarflügeln an beiden Enden.
+function drawIss(x, y, s, c) {
+  satStrut(x - s, y, x + s, y, c.body);
+  const pw = s * 0.6, ph = s * 0.8;
+  for (const px of [x - s, x + s - pw]) satBox(px, y - ph, pw, ph * 2, c.panel);
+  const b = s * 0.4;
+  satBox(x - b / 2 - 0.5, y - b / 2 - 0.5, b + 1, b + 1, c.body);
+}
+
+// Tiangong: langgestrecktes Kernmodul, die Solarflügel stehen in der Mitte nach oben und unten ab.
+function drawTiangong(x, y, s, c) {
+  satStrut(x, y - s, x, y + s, c.body);
+  const pw = s * 0.7, ph = s * 0.6;
+  for (const py of [y - s, y + s - ph]) satBox(x - pw / 2, py, pw, ph, c.panel);
+  const bw = s * 1.8, bh = s * 0.45;
+  satBox(x - bw / 2, y - bh / 2, bw, bh, c.body);
+}
+
+// Hubble: Teleskoprohr mit dunkler Öffnung, darüber und darunter je ein langer, schmaler Solarflügel.
+function drawHubble(x, y, s, c) {
+  satStrut(x, y - s * 0.8, x, y + s * 0.8, c.body);
+  const pw = s * 1.3, ph = s * 0.32;
+  for (const py of [y - s * 0.95, y + s * 0.95 - ph]) satBox(x - pw / 2, py, pw, ph, c.panel);
+  const bw = s * 1.7, bh = s * 0.6;
+  satBox(x - bw / 2, y - bh / 2, bw, bh, c.body);
+  satBox(x + bw / 2 - s * 0.3, y - bh / 2, s * 0.3, bh, COLORS.dotStroke);
+}
+
+const SAT_DRAW = { iss: drawIss, tiangong: drawTiangong, hubble: drawHubble };
+const satTitle = id => (id === 'iss' ? 'ISS' : tr('sat.' + id));
+
+function renderSats(now) {
+  const t = now.getTime();
+  const shown = SATELLITES.filter(sat => SHOW_SAT[sat.id] && sats[sat.id].el);
+
+  // Erst alle Bahnspuren: halber Umlauf zurück (blasser), ein Umlauf voraus (gestrichelt).
+  ctx.lineWidth = 1.2;
+  for (const sat of shown) {
+    const el = sats[sat.id].el, c = COLORS.sat[sat.id];
+    const period = 86400000 / el.n;   // Dauer eines Umlaufs (ISS ~92 min, Hubble ~95 min)
+    ctx.strokeStyle = c.trackPast;
+    ctx.setLineDash([]);
+    strokeTrack(satTrack(el, t - period / 2, t));
+    ctx.strokeStyle = c.track;
+    ctx.setLineDash([4, 4]);
+    strokeTrack(satTrack(el, t, t + period));
+  }
   ctx.setLineDash([]);
 
-  const x = projX(pos.lon), y = projY(pos.lat);
-  drawIss(x, y, 9);
-  hoverTargets.push({
-    x, y, r: 12,
-    title: 'ISS',
-    lines: [tr('iss.pos', { coords: formatLatLon(pos.lat, pos.lon, 1), alt: Math.round(pos.alt) })],
-  });
+  // Dann die Symbole darüber; das letzte Objekt (ISS) liegt oben.
+  for (const sat of shown) {
+    const pos = satPosition(sats[sat.id].el, t);
+    const x = projX(pos.lon), y = projY(pos.lat);
+    ctx.strokeStyle = COLORS.dotStroke;
+    ctx.lineWidth = 1;
+    SAT_DRAW[sat.id](x, y, 9, COLORS.sat[sat.id]);
+    hoverTargets.push({
+      x, y, r: 12,
+      title: satTitle(sat.id),
+      lines: [tr('sat.pos', { coords: formatLatLon(pos.lat, pos.lon, 1), alt: Math.round(pos.alt) })],
+    });
+  }
 }
 
 // ---------- Erdbeben ----------
@@ -274,7 +330,7 @@ function drawQuakes(ms) {
 // ---------- Ebenen und Animation ----------
 
 // render() zeichnet zwei zwischengespeicherte Ebenen: darunter Karte, Nacht und Polarlicht,
-// darüber Mond, Sonne, Städte und ISS. compose() setzt sie mit den Beben dazwischen
+// darüber Mond, Sonne, Städte, ISS, Tiangong und Hubble. compose() setzt sie mit den Beben dazwischen
 // zusammen, sodass für die Animation nicht die ganze Karte neu berechnet werden muss.
 const underLayer = document.createElement('canvas');
 const overLayer = document.createElement('canvas');
@@ -1035,7 +1091,7 @@ function renderLayers(now) {
   // Beben: nur Positionen und Tooltips, gezeichnet werden sie in compose().
   renderQuakes(now);
 
-  // ----- obere Ebene: Mond, Sonne, Städte, ISS -----
+  // ----- obere Ebene: Mond, Sonne, Städte, Raumstationen -----
   ctx = overLayer.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, overLayer.width, overLayer.height);
@@ -1069,11 +1125,11 @@ function renderLayers(now) {
   }
 
   drawCities(now, localOff);
-  renderIss(now);
+  renderSats(now);
   renderBands(now, localOff);
 }
 
-// ---------- Tooltip für Sonne, Mond, ISS und Städte ----------
+// ---------- Tooltip für Sonne, Mond, Raumstationen und Städte ----------
 
 // { x, y, r, title, lines, rects? } in CSS-Pixeln der Karte. Getroffen wird der Kreis um (x, y)
 // oder eines der Rechtecke (z. B. das Label einer Stadt).
@@ -1113,7 +1169,10 @@ canvas.addEventListener('mouseleave', () => { mouse = null; updateTooltip(); });
 function updateLegend() {
   document.getElementById('legendSun').hidden = !SHOW_SUN;
   document.getElementById('legendMoon').hidden = !SHOW_MOON;
-  document.getElementById('legendIss').hidden = !(SHOW_ISS && issElements);
+  for (const sat of SATELLITES) {
+    const id = 'legend' + sat.id[0].toUpperCase() + sat.id.slice(1);
+    document.getElementById(id).hidden = !(SHOW_SAT[sat.id] && sats[sat.id].el);
+  }
   document.getElementById('legendQuake').hidden = !(SHOW_QUAKES && quakesLoaded);
   document.getElementById('legendAurora').hidden = !(SHOW_AURORA && aurora);
   document.getElementById('legendWork').hidden = !SHOW_WORK;
@@ -1337,14 +1396,16 @@ function updateHeader(now) {
 function tick() {
   const now = new Date();
   updateHeader(now);
-  // Die ISS legt pro Minute rund 4 Längengrade zurück, deshalb mit ihr alle 10 Sekunden neu zeichnen.
-  const step = SHOW_ISS ? 10000 : 60000;
+  // ISS, Tiangong und Hubble legen pro Minute rund 4 Längengrade zurück, mit ihnen alle 10 Sekunden neu zeichnen.
+  const step = anySatShown() ? 10000 : 60000;
   const slot = Math.floor(now.getTime() / step);
   if (slot !== lastSlot) {
     lastSlot = slot;
     render(now);
     if (SHOW_WEATHER && now.getTime() - weatherLoadedAt > WEATHER_TTL) refreshWeather();
-    if (SHOW_ISS && now.getTime() - issLoadedAt > ISS_TLE_TTL) refreshIss();
+    for (const sat of SATELLITES) {
+      if (SHOW_SAT[sat.id] && now.getTime() - sats[sat.id].loadedAt > TLE_TTL) refreshSat(sat);
+    }
     if (SHOW_QUAKES && now.getTime() - quakesLoadedAt > QUAKE_TTL) refreshQuakes();
     if (SHOW_AURORA && now.getTime() - auroraLoadedAt > AURORA_TTL) refreshAurora();
     if (SHOW_STORMS && now.getTime() - stormsLoadedAt > STORM_TTL) refreshStorms();
@@ -1363,7 +1424,7 @@ function tick() {
   SHOW_MOON = settings.showMoon;
   SHOW_FLAGS = settings.showFlags;
   CENTER_NOON = settings.centerNoon;
-  SHOW_ISS = settings.showIss;
+  SHOW_SAT = satVisibility(settings);
   TEMP_UNIT = settings.tempUnit;
   CLOCK = settings.clock;
   SHOW_QUAKES = settings.showQuakes;
@@ -1375,7 +1436,7 @@ function tick() {
   setTheme(themeState);
   resize();
   refreshWeather();
-  refreshIss();
+  refreshSats();
   refreshQuakes();
   refreshAurora();
   refreshStorms();
@@ -1390,7 +1451,7 @@ function tick() {
     SHOW_MOON = s.showMoon;
     SHOW_FLAGS = s.showFlags;
     CENTER_NOON = s.centerNoon;
-    SHOW_ISS = s.showIss;
+    SHOW_SAT = satVisibility(s);
     TEMP_UNIT = s.tempUnit;
     CLOCK = s.clock;
     SHOW_QUAKES = s.showQuakes;
@@ -1402,7 +1463,7 @@ function tick() {
     updateHeader(new Date());
     render(new Date());
     refreshWeather();   // holt nur fehlende/veraltete Städte nach (Cache)
-    if (SHOW_ISS && !issElements) refreshIss();
+    refreshSats(true);   // nur eingeschaltete Objekte ohne Bahnelemente
     // Neu laden beim Einschalten oder wenn die Mindeststärke einen anderen Feed braucht.
     if (SHOW_QUAKES && (!quakesLoaded || quakeFeedLoaded !== quakeFeed(QUAKE_MIN_MAG))) refreshQuakes();
     if (SHOW_AURORA && !aurora) refreshAurora();
@@ -1418,7 +1479,7 @@ function tick() {
       location.href = 'options.html';
     }
   });
-  lastSlot = Math.floor(Date.now() / (SHOW_ISS ? 10000 : 60000));
+  lastSlot = Math.floor(Date.now() / (anySatShown() ? 10000 : 60000));
   setInterval(tick, 1000);
 
   let resizeTimer;

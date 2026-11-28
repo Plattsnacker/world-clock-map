@@ -1,15 +1,24 @@
 'use strict';
 
-// Position der Internationalen Raumstation (ISS).
-// Die Bahnelemente (TLE) kommen von CelesTrak und werden in chrome.storage.local
+// Positionen von Raumstationen und Teleskopen in niedriger Erdumlaufbahn:
+// Internationale Raumstation (ISS), chinesische Raumstation Tiangong und Hubble-Weltraumteleskop.
+// Die Bahnelemente (TLE) kommen von CelesTrak und werden je Objekt in chrome.storage.local
 // zwischengespeichert. Die Position wird daraus lokal berechnet (Kepler-Bahn mit
 // säkularen J2-Störungen und Abbremsung durch die Atmosphäre). Für frische
 // Bahnelemente ist das auf wenige Kilometer bis einige zehn Kilometer genau.
 
-const ISS_TLE_URL = 'https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE';
-const ISS_TLE_TTL = 6 * 3600 * 1000;          // nach 6 Stunden neue Bahnelemente holen
-const ISS_TLE_MAX_AGE = 7 * 24 * 3600 * 1000; // ältere Bahnelemente sind zu ungenau
-const ISS_CACHE_KEY = 'issTle';
+// catnr: NORAD-Katalognummer, setting: Schalter in den Einstellungen (cities.js).
+// Reihenfolge = Zeichenreihenfolge, das letzte Objekt liegt oben.
+const SATELLITES = [
+  { id: 'hubble',   setting: 'showHubble',   catnr: 20580, cacheKey: 'hubbleTle' },
+  { id: 'tiangong', setting: 'showTiangong', catnr: 48274, cacheKey: 'tiangongTle' },  // Kernmodul Tianhe
+  { id: 'iss',      setting: 'showIss',      catnr: 25544, cacheKey: 'issTle' },
+];
+const TLE_TTL = 6 * 3600 * 1000;          // nach 6 Stunden neue Bahnelemente holen
+const TLE_MAX_AGE = 7 * 24 * 3600 * 1000; // ältere Bahnelemente sind zu ungenau
+// { iss: true, tiangong: false, … } aus den Einstellungen.
+const satVisibility = settings => Object.fromEntries(SATELLITES.map(s => [s.id, !!settings[s.setting]]));
+const tleUrl = sat => `https://celestrak.org/NORAD/elements/gp.php?CATNR=${sat.catnr}&FORMAT=TLE`;
 
 const EARTH_MU = 398600.4418;   // km³/s²
 const EARTH_R = 6378.137;       // km (Äquatorradius)
@@ -37,7 +46,7 @@ function parseTle(line1, line2) {
 }
 
 // Subsatellitenpunkt (geodätische Breite, Länge) und Bahnhöhe in km zum Zeitpunkt t (ms).
-function issPosition(el, t) {
+function satPosition(el, t) {
   const rad = Math.PI / 180;
   const dtDays = (t - el.epoch) / 86400000;
   const n = el.n * 2 * Math.PI / 86400;                 // rad/s
@@ -84,30 +93,30 @@ function issPosition(el, t) {
 }
 
 // Bahnspur von t0 bis t1 als Liste von [lon, lat]; Abstand step in ms.
-function issTrack(el, t0, t1, step = 30000) {
+function satTrack(el, t0, t1, step = 30000) {
   const pts = [];
   for (let t = t0; t <= t1; t += step) {
-    const p = issPosition(el, t);
+    const p = satPosition(el, t);
     pts.push([p.lon, p.lat]);
   }
   return pts;
 }
 
 // Liefert die Bahnelemente aus dem Cache oder lädt sie neu. null, wenn keine brauchbaren vorliegen.
-async function fetchIssTle() {
+async function fetchTle(sat) {
   const hasLocal = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
   let cached = null;
   try {
     cached = hasLocal
-      ? (await chrome.storage.local.get(ISS_CACHE_KEY))[ISS_CACHE_KEY]
-      : JSON.parse(localStorage.getItem(ISS_CACHE_KEY));
+      ? (await chrome.storage.local.get(sat.cacheKey))[sat.cacheKey]
+      : JSON.parse(localStorage.getItem(sat.cacheKey));
   } catch { /* Cache ist optional */ }
 
   const now = Date.now();
-  if (cached && now - cached.ts < ISS_TLE_TTL) return parseTle(cached.line1, cached.line2);
+  if (cached && now - cached.ts < TLE_TTL) return parseTle(cached.line1, cached.line2);
 
   try {
-    const res = await fetch(ISS_TLE_URL);
+    const res = await fetch(tleUrl(sat));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const lines = (await res.text()).split(/\r?\n/).map(l => l.trimEnd());
     const line1 = lines.find(l => l.startsWith('1 '));
@@ -115,14 +124,14 @@ async function fetchIssTle() {
     if (!line1 || !line2 || !parseTle(line1, line2)) throw new Error('Ungültige Bahnelemente');
     const entry = { line1, line2, ts: now };
     try {
-      if (hasLocal) await chrome.storage.local.set({ [ISS_CACHE_KEY]: entry });
-      else localStorage.setItem(ISS_CACHE_KEY, JSON.stringify(entry));
+      if (hasLocal) await chrome.storage.local.set({ [sat.cacheKey]: entry });
+      else localStorage.setItem(sat.cacheKey, JSON.stringify(entry));
     } catch { /* Cache ist optional */ }
     return parseTle(line1, line2);
   } catch (e) {
-    console.warn('ISS-Bahndaten konnten nicht geladen werden:', e);
+    console.warn(`Bahndaten (${sat.id}) konnten nicht geladen werden:`, e);
     // Notfalls ältere Bahnelemente weiterverwenden, solange sie nicht zu alt sind.
     const el = cached && parseTle(cached.line1, cached.line2);
-    return el && Math.abs(now - el.epoch) < ISS_TLE_MAX_AGE ? el : null;
+    return el && Math.abs(now - el.epoch) < TLE_MAX_AGE ? el : null;
   }
 }

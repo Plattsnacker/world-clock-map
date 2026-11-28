@@ -195,6 +195,13 @@ body {
 .iss-icon .iss-panel { fill: var(--accent); }
 .iss-icon .iss-body  { fill: var(--text); }
 
+/* Tiangong (rosé) und Hubble (violett) in der Legende */
+.sat-icon .sat-strut { stroke: var(--text); stroke-width: 1.2; }
+.sat-icon .sat-body { fill: var(--text); }
+.sat-icon .sat-aperture { fill: var(--bg, #000); opacity: 0.6; }
+.tiangong-icon .sat-panel { fill: #ff6f91; }
+.hubble-icon .sat-panel { fill: #b197fc; }
+
 /* Wirbelsturm und Arbeitszeit in der Legende (Farben wie auf der Karte) */
 .storm-icon path { fill: none; stroke: #ff6b3d; stroke-width: 2.4; stroke-linecap: round; }
 .work-icon rect { fill: #4ad68a; }

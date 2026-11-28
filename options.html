@@ -59,13 +59,35 @@
           <span class="toggle-hint" data-i18n="opt.showMoonHint"></span>
         </span>
       </label>
-      <label class="toggle">
-        <input id="showIss" type="checkbox">
-        <span>
-          <span class="toggle-label" data-i18n="opt.showIss"></span>
-          <span class="toggle-hint" data-i18n-html="opt.showIssHint"></span>
-        </span>
-      </label>
+      <div class="toggle-group" role="group" aria-labelledby="spaceLabel">
+        <div class="toggle group-head">
+          <span>
+            <span class="toggle-label" id="spaceLabel" data-i18n="opt.space"></span>
+            <span class="toggle-hint" data-i18n-html="opt.spaceHint"></span>
+          </span>
+        </div>
+        <label class="toggle sub-option">
+          <input id="showIss" type="checkbox">
+          <span>
+            <span class="toggle-label" data-i18n="opt.showIss"></span>
+            <span class="toggle-hint" data-i18n="opt.showIssHint"></span>
+          </span>
+        </label>
+        <label class="toggle sub-option">
+          <input id="showTiangong" type="checkbox">
+          <span>
+            <span class="toggle-label" data-i18n="opt.showTiangong"></span>
+            <span class="toggle-hint" data-i18n="opt.showTiangongHint"></span>
+          </span>
+        </label>
+        <label class="toggle sub-option">
+          <input id="showHubble" type="checkbox">
+          <span>
+            <span class="toggle-label" data-i18n="opt.showHubble"></span>
+            <span class="toggle-hint" data-i18n="opt.showHubbleHint"></span>
+          </span>
+        </label>
+      </div>
       <label class="toggle">
         <input id="showQuakes" type="checkbox">
         <span>
