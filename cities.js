@@ -172,7 +172,8 @@ const DEFAULT_IDS = [
 
 const DEFAULT_SETTINGS = {
   selected: DEFAULT_IDS, custom: [], showWeather: false, showSun: true, showMoon: true, showFlags: false,
-  centerNoon: false, showIss: false, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
+  centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
+  showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, lang: DEFAULT_LANG,
 };
 
@@ -221,6 +222,11 @@ async function loadSettings() {
     showFlags: s.showFlags === true,
     centerNoon: s.centerNoon === true,
     showIss: s.showIss === true,
+    showTiangong: s.showTiangong === true,
+    showHubble: s.showHubble === true,
+    showIssTrack: s.showIssTrack !== false,
+    showTiangongTrack: s.showTiangongTrack !== false,
+    showHubbleTrack: s.showHubbleTrack !== false,
     tempUnit: s.tempUnit === 'f' ? 'f' : 'c',
     clock: s.clock === '12' ? '12' : '24',
     showQuakes: s.showQuakes === true,
@@ -243,6 +249,11 @@ async function saveSettings(settings) {
     showFlags: !!settings.showFlags,
     centerNoon: !!settings.centerNoon,
     showIss: !!settings.showIss,
+    showTiangong: !!settings.showTiangong,
+    showHubble: !!settings.showHubble,
+    showIssTrack: settings.showIssTrack !== false,
+    showTiangongTrack: settings.showTiangongTrack !== false,
+    showHubbleTrack: settings.showHubbleTrack !== false,
     tempUnit: settings.tempUnit === 'f' ? 'f' : 'c',
     clock: settings.clock === '12' ? '12' : '24',
     showQuakes: !!settings.showQuakes,

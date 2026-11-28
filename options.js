@@ -422,15 +422,27 @@ function renderEditor() {
     document.getElementById('quakeMinMagRow').classList.toggle('disabled', !settings.showQuakes);
   };
 
-  for (const key of ['showSun', 'showMoon', 'showFlags', 'showWeather', 'centerNoon', 'showIss', 'showQuakes', 'showAurora', 'showStorms', 'showGrid', 'showWorkHours']) {
+  // Bahnspur-Schalter nur bedienbar, solange das Objekt selbst angezeigt wird.
+  const syncTrackRows = () => {
+    for (const obj of ['Iss', 'Tiangong', 'Hubble']) {
+      const on = settings['show' + obj];
+      document.getElementById(`show${obj}Track`).disabled = !on;
+      document.getElementById(`show${obj}TrackRow`).classList.toggle('disabled', !on);
+    }
+  };
+
+  for (const key of ['showSun', 'showMoon', 'showFlags', 'showWeather', 'centerNoon', 'showIss', 'showTiangong', 'showHubble',
+    'showIssTrack', 'showTiangongTrack', 'showHubbleTrack', 'showQuakes', 'showAurora', 'showStorms', 'showGrid', 'showWorkHours']) {
     const cb = document.getElementById(key);
     cb.checked = settings[key];
     cb.addEventListener('change', () => {
       settings[key] = cb.checked;
       syncQuakeRow();
+      syncTrackRows();
       persist();
     });
   }
+  syncTrackRows();
 
   for (const m of QUAKE_MAGNITUDES) {
     const label = formatNumber(m, 1);
