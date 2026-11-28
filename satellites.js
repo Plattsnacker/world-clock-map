@@ -7,17 +7,19 @@
 // säkularen J2-Störungen und Abbremsung durch die Atmosphäre). Für frische
 // Bahnelemente ist das auf wenige Kilometer bis einige zehn Kilometer genau.
 
-// catnr: NORAD-Katalognummer, setting: Schalter in den Einstellungen (cities.js).
+// catnr: NORAD-Katalognummer, setting/trackSetting: Schalter für Objekt bzw. Bahnspur (cities.js).
 // Reihenfolge = Zeichenreihenfolge, das letzte Objekt liegt oben.
 const SATELLITES = [
-  { id: 'hubble',   setting: 'showHubble',   catnr: 20580, cacheKey: 'hubbleTle' },
-  { id: 'tiangong', setting: 'showTiangong', catnr: 48274, cacheKey: 'tiangongTle' },  // Kernmodul Tianhe
-  { id: 'iss',      setting: 'showIss',      catnr: 25544, cacheKey: 'issTle' },
+  { id: 'hubble',   setting: 'showHubble',   trackSetting: 'showHubbleTrack',   catnr: 20580, cacheKey: 'hubbleTle' },
+  { id: 'tiangong', setting: 'showTiangong', trackSetting: 'showTiangongTrack', catnr: 48274, cacheKey: 'tiangongTle' },  // Kernmodul Tianhe
+  { id: 'iss',      setting: 'showIss',      trackSetting: 'showIssTrack',      catnr: 25544, cacheKey: 'issTle' },
 ];
 const TLE_TTL = 6 * 3600 * 1000;          // nach 6 Stunden neue Bahnelemente holen
 const TLE_MAX_AGE = 7 * 24 * 3600 * 1000; // ältere Bahnelemente sind zu ungenau
 // { iss: true, tiangong: false, … } aus den Einstellungen.
 const satVisibility = settings => Object.fromEntries(SATELLITES.map(s => [s.id, !!settings[s.setting]]));
+// { iss: true, … }: Bahnspur zeichnen (Standard an).
+const satTrackVisibility = settings => Object.fromEntries(SATELLITES.map(s => [s.id, settings[s.trackSetting] !== false]));
 const tleUrl = sat => `https://celestrak.org/NORAD/elements/gp.php?CATNR=${sat.catnr}&FORMAT=TLE`;
 
 const EARTH_MU = 398600.4418;   // km³/s²

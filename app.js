@@ -14,6 +14,7 @@ let SHOW_FLAGS = DEFAULT_SETTINGS.showFlags;
 let CENTER_NOON = DEFAULT_SETTINGS.centerNoon;
 // Sichtbarkeit je Raumstation/Teleskop (satellites.js), z. B. SHOW_SAT.iss.
 let SHOW_SAT = satVisibility(DEFAULT_SETTINGS);
+let SHOW_SAT_TRACK = satTrackVisibility(DEFAULT_SETTINGS);
 let TEMP_UNIT = DEFAULT_SETTINGS.tempUnit;
 let CLOCK = DEFAULT_SETTINGS.clock;
 let SHOW_QUAKES = DEFAULT_SETTINGS.showQuakes;
@@ -194,9 +195,9 @@ function renderSats(now) {
   const t = now.getTime();
   const shown = SATELLITES.filter(sat => SHOW_SAT[sat.id] && sats[sat.id].el);
 
-  // Erst alle Bahnspuren: halber Umlauf zurück (blasser), ein Umlauf voraus (gestrichelt).
+  // Erst alle Bahnspuren (sofern nicht abgeschaltet): halber Umlauf zurück (blasser), ein Umlauf voraus (gestrichelt).
   ctx.lineWidth = 1.2;
-  for (const sat of shown) {
+  for (const sat of shown.filter(s => SHOW_SAT_TRACK[s.id])) {
     const el = sats[sat.id].el, c = COLORS.sat[sat.id];
     const period = 86400000 / el.n;   // Dauer eines Umlaufs (ISS ~92 min, Hubble ~95 min)
     ctx.strokeStyle = c.trackPast;
@@ -1425,6 +1426,7 @@ function tick() {
   SHOW_FLAGS = settings.showFlags;
   CENTER_NOON = settings.centerNoon;
   SHOW_SAT = satVisibility(settings);
+  SHOW_SAT_TRACK = satTrackVisibility(settings);
   TEMP_UNIT = settings.tempUnit;
   CLOCK = settings.clock;
   SHOW_QUAKES = settings.showQuakes;
@@ -1452,6 +1454,7 @@ function tick() {
     SHOW_FLAGS = s.showFlags;
     CENTER_NOON = s.centerNoon;
     SHOW_SAT = satVisibility(s);
+    SHOW_SAT_TRACK = satTrackVisibility(s);
     TEMP_UNIT = s.tempUnit;
     CLOCK = s.clock;
     SHOW_QUAKES = s.showQuakes;
