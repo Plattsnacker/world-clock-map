@@ -174,12 +174,16 @@ const DEFAULT_SETTINGS = {
   selected: DEFAULT_IDS, custom: [], showWeather: false, showSun: true, showMoon: true, showFlags: false,
   centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
-  showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, lang: DEFAULT_LANG,
+  showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
 };
 
 // Wählbare Mindeststärken für die Erdbebenanzeige (Momenten-Magnitude).
 const QUAKE_MAGNITUDES = [2.5, 3, 4, 4.5, 5, 6];
 const validQuakeMag = m => (QUAKE_MAGNITUDES.includes(m) ? m : DEFAULT_SETTINGS.quakeMinMag);
+
+// Kartenstile für die Basisebene (Zeichnung in app.js, Namen über tr('mapStyle.<id>')).
+const MAP_STYLES = ['flat', 'relief'];
+const validMapStyle = s => (MAP_STYLES.includes(s) ? s : DEFAULT_SETTINGS.mapStyle);
 
 // ---------- Einheiten ----------
 
@@ -235,6 +239,7 @@ async function loadSettings() {
     showWorkHours: s.showWorkHours === true,
     showStorms: s.showStorms === true,
     quakeMinMag: validQuakeMag(Number(s.quakeMinMag)),
+    mapStyle: validMapStyle(s.mapStyle),
     lang: validLang(s.lang),
   };
 }
@@ -262,6 +267,7 @@ async function saveSettings(settings) {
     showWorkHours: !!settings.showWorkHours,
     showStorms: !!settings.showStorms,
     quakeMinMag: validQuakeMag(Number(settings.quakeMinMag)),
+    mapStyle: validMapStyle(settings.mapStyle),
     lang: validLang(settings.lang),
   };
   if (hasChromeStorage) await chrome.storage.sync.set(data);

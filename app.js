@@ -23,6 +23,7 @@ let SHOW_AURORA = DEFAULT_SETTINGS.showAurora;
 let SHOW_GRID = DEFAULT_SETTINGS.showGrid;
 let SHOW_WORK = DEFAULT_SETTINGS.showWorkHours;
 let SHOW_STORMS = DEFAULT_SETTINGS.showStorms;
+let MAP_STYLE = DEFAULT_SETTINGS.mapStyle;
 let weather = new Map();   // weatherKey(city) -> { temp, code, day } (weather.js)
 let weatherLoadedAt = 0;
 
@@ -890,6 +891,7 @@ function buildBaseLayer() {
   }
   b.fillStyle = COLORS.land;
   b.fill('evenodd');
+  if (MAP_STYLE === 'relief') drawRelief(b);
   b.strokeStyle = COLORS.border;
   b.lineWidth = 0.6;
   b.stroke();
@@ -909,6 +911,33 @@ function buildBaseLayer() {
     b.lineTo(Math.round(x0) + 0.5, cssH);
     b.stroke();
   }
+}
+
+// Schummerung für den Kartenstil „Relief“ (Natural Earth, auf 84° N … 60° S zugeschnitten,
+// Land und Meer getrennt um Grau 128 normalisiert, siehe tools/PrepRelief.java). Wird erst
+// geladen, wenn der Stil gewählt ist; bis dahin bleibt die Karte flach.
+let reliefImg = null;
+function reliefImage() {
+  if (!reliefImg) {
+    reliefImg = new Image();
+    reliefImg.onload = () => { if (MAP_STYLE === 'relief' && cssW) { buildBaseLayer(); render(new Date()); } };
+    reliefImg.src = 'data/relief.jpg';
+  }
+  return reliefImg.complete && reliefImg.naturalWidth ? reliefImg : null;
+}
+
+// Legt die Schummerung per hard-light über Meer und Land: Grau 128 lässt die Theme-Farbe
+// unverändert, hellere Werte (Gebirge, Schelf) hellen auf, dunklere dunkeln ab. Anders als
+// soft-light wirkt das auch auf fast weißem oder fast schwarzem Land (Themes „Hell“, „Nacht“).
+function drawRelief(b) {
+  const img = reliefImage();
+  if (!img) return;
+  b.save();
+  b.globalCompositeOperation = 'hard-light';
+  b.globalAlpha = 0.6;
+  b.imageSmoothingQuality = 'high';
+  b.drawImage(img, 0, 0, cssW, cssH);
+  b.restore();
 }
 
 // ---------- Sonnenstand / Tag-Nacht ----------
@@ -1435,6 +1464,7 @@ function tick() {
   SHOW_GRID = settings.showGrid;
   SHOW_WORK = settings.showWorkHours;
   SHOW_STORMS = settings.showStorms;
+  MAP_STYLE = settings.mapStyle;
   setTheme(themeState);
   resize();
   refreshWeather();
@@ -1463,6 +1493,7 @@ function tick() {
     SHOW_GRID = s.showGrid;
     SHOW_WORK = s.showWorkHours;
     SHOW_STORMS = s.showStorms;
+    if (s.mapStyle !== MAP_STYLE) { MAP_STYLE = s.mapStyle; buildBaseLayer(); }
     updateHeader(new Date());
     render(new Date());
     refreshWeather();   // holt nur fehlende/veraltete Städte nach (Cache)

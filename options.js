@@ -416,6 +416,14 @@ function renderEditor() {
     location.reload();
   });
 
+  const mapStyleEl = document.getElementById('mapStyle');
+  for (const s of MAP_STYLES) mapStyleEl.append(el('option', { value: s, textContent: tr('mapStyle.' + s) }));
+  mapStyleEl.value = settings.mapStyle;
+  mapStyleEl.addEventListener('change', () => {
+    settings.mapStyle = mapStyleEl.value;
+    persist();
+  });
+
   const quakeMagEl = document.getElementById('quakeMinMag');
   const syncQuakeRow = () => {
     quakeMagEl.disabled = !settings.showQuakes;
