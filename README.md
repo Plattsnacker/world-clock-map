@@ -9,6 +9,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 ## Funktionen
 
 - **Weltkarte im neuen Tab**: Länderumrisse auf einer Karte von 84° N bis 60° S. Die Antarktis ist abgeschnitten.
+- **Kartenstil**: Wahlweise flach (Standard) oder als **Relief** mit Gebirgen, Hochebenen und Meerestiefen als Schummerung. Das Relief stammt aus dem Graurelief von [Natural Earth](https://www.naturalearthdata.com/) und wird in den Farben des aktiven Themes eingefärbt.
 - **Tag/Nacht-Grenze**: Die Nachtseite wird abgedunkelt, mit weicher Dämmerung bis 12° unter dem Horizont.
 - **Mittag in der Mitte (optional)**: Statt die Tag/Nacht-Grenze über die Karte wandern zu lassen, verschiebt sich die Karte selbst. Der Ort, an dem gerade 12 Uhr mittags ist (Sonnenhöchststand), steht dann immer in der Mitte. Städte, Sonne, Mond, Raumstationen, Erdbeben, Polarlichter und die Zeitzonenleiste wandern mit, am Rand läuft die Karte nahtlos weiter.
 - **Sonne im Zenit (optional)**: Markiert den Punkt, an dem die Sonne gerade senkrecht steht (inklusive Zeitgleichung). Beim Überfahren mit der Maus erscheint ein Tooltip.
@@ -29,6 +30,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 - **Einstellungsseite**:
   - Zwölf Farb-Themes (Nacht, Hell, Atlas, Ozean, Abendrot, Terminal, Herbst, Hochkontrast, Rosé, Neon, Golden, Wiese) mit Vorschau
   - Eigenes Theme: alle Karten- und Oberflächenfarben sowie die Nachtintensität frei einstellbar
+  - Kartenstil: flach (Standard) oder Relief
   - Auswahl aus 101 Städten, gruppiert nach Regionen (Nordamerika, Mittel- & Südamerika, Europa, Afrika, Asien, Ozeanien)
   - Sonne, Mond, ISS, Tiangong, Hubble, Erdbeben (mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit und Wetteranzeige einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
   - Uhrzeitformat: 24 Stunden (Standard) oder 12 Stunden mit AM/PM; gilt für Kopfzeile, Städte, Zeitzonenleiste und Sonnenzeiten
@@ -118,6 +120,8 @@ weltkarte/
 ├── satellites.js              Bahnelemente von ISS, Tiangong und Hubble von CelesTrak laden und cachen, Position und Bahnspur berechnen
 ├── storms.js                  Tropische Wirbelstürme von GDACS laden, auf Zugbahn, Vorhersage und Unsicherheitskegel reduzieren und cachen
 ├── data/countries-110m.json   Länderumrisse als TopoJSON (Maßstab 1:110 Mio.)
+├── data/relief.jpg            Graurelief für den Kartenstil „Relief“ (Natural Earth, 4000 × 1600 px, auf 84° N … 60° S zugeschnitten)
+├── tools/PrepRelief.java      Erzeugt data/relief.jpg aus dem Natural-Earth-Raster GRAY_50M_SR_OB (nicht Teil der Laufzeit)
 ├── flags/                     Landesflaggen als SVG (4:3) aus flag-icons, mit eigener MIT-Lizenz
 ├── docs/                      Screenshots für die README
 └── icons/                     Icons in 16, 48 und 128 px
@@ -128,6 +132,7 @@ weltkarte/
 - **Keine Abhängigkeiten, kein Build-Schritt**: Reines HTML, CSS und JavaScript.
 - **Chrome und Firefox aus einer Codebasis**: Der Code nutzt den Namensraum `chrome.*`. Firefox stellt ihn in Manifest V3 ebenfalls bereit, auch mit Promises. Firefox-spezifisch ist nur der Block `browser_specific_settings` im Manifest (Add-on-ID, Mindestversion, Angabe zur Datenerhebung). Chrome ignoriert ihn.
 - **Rendering**: Die Karte wird auf ein `<canvas>` in einfacher Plattkarten-Projektion gezeichnet und an die Pixeldichte des Bildschirms angepasst. Land, Grenzen und Zeitzonen-Streifen liegen in einer gecachten Basisebene. Nur Nachtschatten, Sonne, Mond, Raumstationen und Städte werden neu gezeichnet.
+- **Relief**: `data/relief.jpg` ist das Natural-Earth-Raster `GRAY_50M_SR_OB`, auf den Kartenausschnitt zugeschnitten. Land und Meer sind getrennt so normalisiert, dass Grau 128 „neutral“ bedeutet. Die Basisebene legt das Bild per `hard-light` (60 % Deckkraft) über die Theme-Farben: hellere Werte (Gebirge, Schelf) hellen auf, dunklere (Tiefland, Tiefsee) dunkeln ab. Das Bild wird erst geladen, wenn der Stil gewählt ist. Neu erzeugen mit JDK 11+: `java tools/PrepRelief.java GRAY_50M_SR_OB.tif data/relief.jpg 4000 0.85`.
 - **Aktualisierung**: Die Uhr in der Kopfzeile läuft sekündlich, die Karte wird einmal pro Minute neu gezeichnet (mit eingeschalteter ISS, Tiangong oder Hubble alle 10 Sekunden) und zusätzlich, sobald der Tab wieder sichtbar wird.
 - **TopoJSON**: Wird ohne Bibliothek direkt in `app.js` dekodiert. Polygone, die die Datumsgrenze überqueren (z. B. Russland, Fidschi), werden „abgewickelt“ und versetzt doppelt gezeichnet.
 - **Wetter**: Alle Städte werden in einer einzigen Sammelanfrage an Open-Meteo abgefragt (`current=temperature_2m,weather_code,is_day`). Die WMO-Wettercodes werden auf sieben Symboltypen abgebildet, die direkt auf das Canvas gezeichnet werden. Open-Meteo erlaubt Anfragen von jeder Herkunft (CORS), deshalb braucht die Erweiterung keine zusätzliche Host-Berechtigung.
@@ -155,10 +160,12 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.15.0
+1.16.0
 
 ## Lizenz
 
 Veröffentlicht unter der [MIT-Lizenz](LICENSE).
 
 Die Flaggen in `flags/` stammen aus [flag-icons](https://github.com/lipis/flag-icons) (MIT-Lizenz, siehe `flags/LICENSE`).
+
+Das Relief in `data/relief.jpg` basiert auf [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei).

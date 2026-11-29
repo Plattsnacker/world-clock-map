@@ -9,6 +9,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 ## Features
 
 - **World map in the new tab**: Country outlines on a map from 84° N to 60° S. Antarctica is cut off.
+- **Map style**: Either flat (default) or **relief**, showing mountains, plateaus and ocean depths as shaded relief. The relief comes from the gray shaded relief by [Natural Earth](https://www.naturalearthdata.com/) and is tinted in the colours of the active theme.
 - **Day/night boundary**: The night side is darkened, with a soft twilight down to 12° below the horizon.
 - **Noon in the centre (optional)**: Instead of letting the day/night boundary move across the map, the map itself moves. The place where it is currently 12 noon (sun at its highest) then always stays in the centre. Cities, sun, moon, space stations, earthquakes, aurora and the time zone bar move along, and the map wraps seamlessly at the edges.
 - **Sun at zenith (optional)**: Marks the point where the sun is currently directly overhead (including the equation of time). Hovering shows a tooltip.
@@ -29,6 +30,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Settings page**:
   - Twelve colour themes (Night, Light, Atlas, Ocean, Sunset, Terminal, Autumn, High contrast, Rosé, Neon, Golden, Meadow) with preview
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
+  - Map style: flat (default) or relief
   - Choice of 101 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
   - Sun, moon, ISS, Tiangong, Hubble, earthquakes (with minimum magnitude), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
@@ -118,6 +120,8 @@ weltkarte/
 ├── satellites.js              Load and cache orbital elements of ISS, Tiangong and Hubble from CelesTrak, compute position and ground track
 ├── storms.js                  Load tropical cyclones from GDACS, reduce them to track, forecast and cone of uncertainty, and cache them
 ├── data/countries-110m.json   Country outlines as TopoJSON (scale 1:110 million)
+├── data/relief.jpg            Gray shaded relief for the "Relief" map style (Natural Earth, 4000 × 1600 px, cropped to 84° N … 60° S)
+├── tools/PrepRelief.java      Generates data/relief.jpg from the Natural Earth raster GRAY_50M_SR_OB (not used at runtime)
 ├── flags/                     Country flags as SVG (4:3) from flag-icons, with their own MIT licence
 ├── docs/                      Screenshots for the README
 └── icons/                     Icons in 16, 48 and 128 px
@@ -128,6 +132,7 @@ weltkarte/
 - **No dependencies, no build step**: Plain HTML, CSS and JavaScript.
 - **Chrome and Firefox from one code base**: The code uses the `chrome.*` namespace. Firefox provides it in Manifest V3 as well, including promises. The only Firefox-specific part is the `browser_specific_settings` block in the manifest (add-on ID, minimum version, data collection declaration). Chrome ignores it.
 - **Rendering**: The map is drawn on a `<canvas>` in a simple equirectangular projection and adapted to the screen's pixel density. Land, borders and time zone bands live in a cached base layer. Only the night shade, sun, moon, space stations and cities are redrawn.
+- **Relief**: `data/relief.jpg` is the Natural Earth raster `GRAY_50M_SR_OB`, cropped to the map extent. Land and sea are normalised separately so that gray 128 means "neutral". The base layer blends the image over the theme colours with `hard-light` (60 % opacity): lighter values (mountains, shelves) brighten, darker ones (lowlands, deep sea) darken. The image is only loaded once the style is selected. To regenerate with JDK 11+: `java tools/PrepRelief.java GRAY_50M_SR_OB.tif data/relief.jpg 4000 0.85`.
 - **Updates**: The clock in the header ticks every second; the map is redrawn once a minute (every 10 seconds with the ISS, Tiangong or Hubble switched on) and additionally whenever the tab becomes visible again.
 - **TopoJSON**: Decoded directly in `app.js` without a library. Polygons that cross the date line (e.g. Russia, Fiji) are "unwrapped" and drawn twice with an offset.
 - **Weather**: All cities are queried in a single batch request to Open-Meteo (`current=temperature_2m,weather_code,is_day`). The WMO weather codes are mapped to seven icon types, which are drawn directly onto the canvas. Open-Meteo allows requests from any origin (CORS), so the extension does not need an additional host permission.
@@ -155,10 +160,12 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.15.0
+1.16.0
 
 ## Licence
 
 Released under the [MIT licence](LICENSE).
 
 The flags in `flags/` come from [flag-icons](https://github.com/lipis/flag-icons) (MIT licence, see `flags/LICENSE`).
+
+The relief in `data/relief.jpg` is based on [Natural Earth](https://www.naturalearthdata.com/) (public domain).
