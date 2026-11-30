@@ -39,6 +39,9 @@ function canvasColors(t) {
     oceanBottom: t.oceanBottom,
     land: t.land,
     border: rgba(t.border, dark ? 0.25 : 0.45),
+    coast: t.border,                  // Wasserlinien; Deckkraft je Linie über coastAlpha
+    coastAlpha: dark ? 0.5 : 0.7,
+    landDot: mixHex(t.land, t.border, 0.3), // Punktraster: etwas kräftiger als die Landfläche
     band: rgba(t.text, 0.025),
     bandLine: rgba(t.text, 0.05),
     city: t.accent,
@@ -970,20 +973,18 @@ function buildBaseLayer() {
   b.fillRect(0, 0, cssW, cssH);
 
   // Länder
-  b.beginPath();
-  for (const r of rings) {
-    r.forEach(([lon, lat], i) => {
-      const x = baseX(lon), y = projY(lat);
-      if (i === 0) b.moveTo(x, y); else b.lineTo(x, y);
-    });
-    b.closePath();
+  if (MAP_STYLE === 'waterlines') drawWaterlines(b);
+  if (MAP_STYLE === 'dots') {
+    drawDots(b);
+  } else {
+    traceLand(b);
+    b.fillStyle = COLORS.land;
+    b.fill('evenodd');
+    if (MAP_STYLE === 'relief') drawRelief(b);
+    b.strokeStyle = COLORS.border;
+    b.lineWidth = 0.6;
+    b.stroke();
   }
-  b.fillStyle = COLORS.land;
-  b.fill('evenodd');
-  if (MAP_STYLE === 'relief') drawRelief(b);
-  b.strokeStyle = COLORS.border;
-  b.lineWidth = 0.6;
-  b.stroke();
 
   // Nominelle Zeitzonen-Streifen (15° breit, zentriert auf Vielfachen von 15°)
   for (let o = -12; o <= 12; o++) {
@@ -1000,6 +1001,83 @@ function buildBaseLayer() {
     b.lineTo(Math.round(x0) + 0.5, cssH);
     b.stroke();
   }
+}
+
+// Legt alle Länderumrisse als einen Pfad an (ohne Füllen oder Zeichnen), um dx verschoben.
+function traceLand(c, dx = 0) {
+  c.beginPath();
+  for (const r of rings) {
+    r.forEach(([lon, lat], i) => {
+      const x = baseX(lon) + dx, y = projY(lat);
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    });
+    c.closePath();
+  }
+}
+
+// Kartenstil „Wasserlinien“: Konturlinien im Meer parallel zur Küste wie auf alten Atlanten.
+// Jede Linie entsteht aus einem breiten Strich um die Küste, dessen Inneres wieder
+// ausgestanzt wird – von außen nach innen, damit die äußeren Linien erhalten bleiben.
+// Gezeichnet auf einer eigenen Ebene und dreifach um die Kartenbreite versetzt, damit die
+// Linien nahtlos über den Kartenrand laufen (die Grundkarte wird bei „Mittag in der Mitte“
+// verschoben). Das Land wird anschließend darübergefüllt.
+const WATERLINES = 5;
+function drawWaterlines(b) {
+  const layer = document.createElement('canvas');
+  layer.width = baseLayer.width;
+  layer.height = baseLayer.height;
+  const c = layer.getContext('2d');
+  c.scale(dpr, dpr);
+  c.lineJoin = 'round';
+  c.strokeStyle = COLORS.coast;
+  const gap = Math.max(2.5, cssW / 450);
+  const lw = 0.8;
+  for (let i = WATERLINES; i >= 1; i--) {
+    const d = i * gap;
+    for (const dx of [-cssW, 0, cssW]) {
+      traceLand(c, dx);
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = COLORS.coastAlpha * (1 - (i - 1) / WATERLINES);
+      c.lineWidth = 2 * d + lw;
+      c.stroke();
+      c.globalCompositeOperation = 'destination-out';
+      c.globalAlpha = 1;
+      c.lineWidth = 2 * d - lw;
+      c.stroke();
+    }
+  }
+  b.drawImage(layer, 0, 0, cssW, cssH);
+}
+
+// Kartenstil „Punktraster“: Land als gleichmäßiges Punktraster statt als Fläche. Die
+// Landmaske wird einmal in CSS-Pixeln gerendert und an den Rasterpunkten abgetastet.
+// Die Spaltenzahl ist ganzzahlig, damit das Raster am Kartenrand nahtlos weiterläuft.
+function drawDots(b) {
+  const cols = Math.round(cssW / Math.max(4, cssW / 260));
+  const step = cssW / cols;
+  const rows = Math.floor(cssH / step);
+  const offY = (cssH - rows * step) / 2;
+  const mask = document.createElement('canvas');
+  mask.width = cssW;
+  mask.height = cssH;
+  const m = mask.getContext('2d', { willReadFrequently: true });
+  traceLand(m);
+  m.fill('evenodd');
+  const alpha = m.getImageData(0, 0, cssW, cssH).data;
+  const r = step * 0.36;
+  b.beginPath();
+  for (let j = 0; j < rows; j++) {
+    const y = offY + (j + 0.5) * step;
+    const row = Math.floor(y) * cssW;
+    for (let i = 0; i < cols; i++) {
+      const x = (i + 0.5) * step;
+      if (alpha[(row + Math.floor(x)) * 4 + 3] < 128) continue;
+      b.moveTo(x + r, y);
+      b.arc(x, y, r, 0, 2 * Math.PI);
+    }
+  }
+  b.fillStyle = COLORS.landDot;
+  b.fill();
 }
 
 // Schummerung für den Kartenstil „Relief“ (Natural Earth, auf 84° N … 60° S zugeschnitten,
