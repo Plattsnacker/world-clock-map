@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Weltzeit-Karte",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "Zeigt in jedem neuen Tab eine Weltkarte mit Tag/Nacht-Grenze und den aktuellen Uhrzeiten der Zeitzonen.",
   "permissions": ["storage"],
+  "optional_host_permissions": ["https://webservices.volcano.si.edu/*"],
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },

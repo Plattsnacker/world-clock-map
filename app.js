@@ -19,6 +19,8 @@ let TEMP_UNIT = DEFAULT_SETTINGS.tempUnit;
 let CLOCK = DEFAULT_SETTINGS.clock;
 let SHOW_QUAKES = DEFAULT_SETTINGS.showQuakes;
 let QUAKE_MIN_MAG = DEFAULT_SETTINGS.quakeMinMag;
+let SHOW_VOLCANOES = DEFAULT_SETTINGS.showVolcanoes;
+let VOLCANO_MIN_VEI = DEFAULT_SETTINGS.volcanoMinVei;
 let SHOW_AURORA = DEFAULT_SETTINGS.showAurora;
 let SHOW_GRID = DEFAULT_SETTINGS.showGrid;
 let SHOW_WORK = DEFAULT_SETTINGS.showWorkHours;
@@ -74,6 +76,9 @@ function canvasColors(t) {
     },
     // Erdbeben in festem Rot, damit sie sich von Städten und eigener Zeitzone abheben.
     quake: dark ? '#ff5d4f' : '#d7362a',
+    // Vulkane in Orange mit gelb glühendem Krater, ebenfalls unabhängig vom Theme.
+    volcano: dark ? '#ff922b' : '#e8590c',
+    volcanoGlow: dark ? '#ffd43b' : '#f59f00',
     grid: rgba(t.text, dark ? 0.07 : 0.1),
     gridLine: rgba(t.text, dark ? 0.3 : 0.4),
     gridLabel: rgba(t.text, dark ? 0.5 : 0.6),
@@ -327,6 +332,90 @@ function drawQuakes(ms) {
     ctx.strokeStyle = rgba(COLORS.quake, 0.95);
     ctx.beginPath(); ctx.arc(m.x, m.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); ctx.stroke();
   }
+}
+
+// ---------- Vulkane ----------
+
+let volcanoes = [];      // laufende Ausbrüche (volcanoes.js)
+let volcanoesLoadedAt = 0;
+let volcanoesLoaded = false;
+const VOLCANO_RETRY = 10 * 60 * 1000;   // nach einem Fehlschlag (offline, Berechtigung fehlt)
+
+async function refreshVolcanoes() {
+  if (!SHOW_VOLCANOES) return;
+  volcanoesLoadedAt = Date.now();
+  const list = await fetchVolcanoes();
+  if (list) {
+    volcanoes = list;
+    volcanoesLoaded = true;
+  } else {
+    volcanoesLoadedAt = Date.now() - VOLCANO_TTL + VOLCANO_RETRY;
+  }
+  render(new Date());
+}
+
+// Unbekannter VEI zählt als 0, damit solche Ausbrüche bei „alle“ erscheinen.
+const visibleVolcanoes = () => volcanoes
+  .filter(v => (v.vei ?? 0) >= VOLCANO_MIN_VEI && v.lat <= LAT_MAX && v.lat >= LAT_MIN);
+
+// Beginn des Ausbruchs in der Genauigkeit, in der GVP ihn kennt (Tag, Monat oder nur Jahr).
+function formatEruptionStart(s) {
+  if (!s.m) return String(s.y);
+  const own = ownDateNames();
+  if (own) return s.d ? `${s.d}. ${own.months[s.m - 1]} ${s.y}` : `${own.months[s.m - 1]} ${s.y}`;
+  const date = new Date(s.y, s.m - 1, s.d || 1);
+  return date.toLocaleDateString(LOCALE, s.d
+    ? { day: 'numeric', month: 'long', year: 'numeric' }
+    : { month: 'long', year: 'numeric' });
+}
+
+// Kegelstumpf mit glühendem Krater; Breite wächst mit dem VEI (0 → 9 px, 4 → 18 px).
+function drawVolcano(x, y, vei) {
+  const w = 9 + vei * 2.25, h = w * 0.78, top = w * 0.3;
+  const yTop = y - h * 0.6, yBase = y + h * 0.4;
+  const glow = ctx.createRadialGradient(x, yTop, 0, x, yTop, top + 4 + vei);
+  glow.addColorStop(0, rgba(COLORS.volcanoGlow, 0.85));
+  glow.addColorStop(1, rgba(COLORS.volcanoGlow, 0));
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, yTop, top + 4 + vei, 0, Math.PI * 2); ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, yBase);
+  ctx.lineTo(x - top / 2, yTop);
+  ctx.lineTo(x + top / 2, yTop);
+  ctx.lineTo(x + w / 2, yBase);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = rgba(COLORS.volcano, 0.8);
+  ctx.fill();
+  ctx.strokeStyle = COLORS.dotStroke;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = COLORS.volcano;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.strokeStyle = COLORS.volcanoGlow;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - top / 2, yTop); ctx.lineTo(x + top / 2, yTop); ctx.stroke();
+  return Math.max(w / 2, h * 0.6);
+}
+
+function renderVolcanoes() {
+  if (!SHOW_VOLCANOES) return;
+  ctx.save();
+  // Schwache zuerst, damit starke obenauf liegen.
+  for (const v of visibleVolcanoes().sort((a, b) => (a.vei ?? 0) - (b.vei ?? 0))) {
+    const x = projX(v.lon), y = projY(v.lat);
+    const r = drawVolcano(x, y, v.vei ?? 0);
+    const lines = [];
+    if (v.start) lines.push(tr('volcano.since', { date: formatEruptionStart(v.start) }));
+    lines.push(v.vei != null ? tr('volcano.vei', { v: v.vei }) : tr('volcano.veiUnknown'));
+    lines.push(formatLatLon(v.lat, v.lon, 2));
+    hoverTargets.push({ x, y, r: Math.max(r + 2, 8), title: tr('volcano.title', { name: v.name }), lines });
+  }
+  ctx.restore();
 }
 
 // ---------- Ebenen und Animation ----------
@@ -1119,6 +1208,8 @@ function renderLayers(now) {
   renderStorms();
 
   // Beben: nur Positionen und Tooltips, gezeichnet werden sie in compose().
+  renderVolcanoes();
+
   renderQuakes(now);
 
   // ----- obere Ebene: Mond, Sonne, Städte, Raumstationen -----
@@ -1204,6 +1295,9 @@ function updateLegend() {
     document.getElementById(id).hidden = !(SHOW_SAT[sat.id] && sats[sat.id].el);
   }
   document.getElementById('legendQuake').hidden = !(SHOW_QUAKES && quakesLoaded);
+  const legendVolcano = document.getElementById('legendVolcano');
+  legendVolcano.hidden = !(SHOW_VOLCANOES && volcanoesLoaded);
+  legendVolcano.querySelector('span').textContent = tr(visibleVolcanoes().length ? 'legend.volcano' : 'legend.volcanoNone');
   document.getElementById('legendAurora').hidden = !(SHOW_AURORA && aurora);
   document.getElementById('legendWork').hidden = !SHOW_WORK;
   const legendStorm = document.getElementById('legendStorm');
@@ -1437,6 +1531,7 @@ function tick() {
       if (SHOW_SAT[sat.id] && now.getTime() - sats[sat.id].loadedAt > TLE_TTL) refreshSat(sat);
     }
     if (SHOW_QUAKES && now.getTime() - quakesLoadedAt > QUAKE_TTL) refreshQuakes();
+    if (SHOW_VOLCANOES && now.getTime() - volcanoesLoadedAt > VOLCANO_TTL) refreshVolcanoes();
     if (SHOW_AURORA && now.getTime() - auroraLoadedAt > AURORA_TTL) refreshAurora();
     if (SHOW_STORMS && now.getTime() - stormsLoadedAt > STORM_TTL) refreshStorms();
   }
@@ -1460,6 +1555,8 @@ function tick() {
   CLOCK = settings.clock;
   SHOW_QUAKES = settings.showQuakes;
   QUAKE_MIN_MAG = settings.quakeMinMag;
+  SHOW_VOLCANOES = settings.showVolcanoes;
+  VOLCANO_MIN_VEI = settings.volcanoMinVei;
   SHOW_AURORA = settings.showAurora;
   SHOW_GRID = settings.showGrid;
   SHOW_WORK = settings.showWorkHours;
@@ -1470,6 +1567,7 @@ function tick() {
   refreshWeather();
   refreshSats();
   refreshQuakes();
+  refreshVolcanoes();
   refreshAurora();
   refreshStorms();
 
@@ -1489,6 +1587,8 @@ function tick() {
     CLOCK = s.clock;
     SHOW_QUAKES = s.showQuakes;
     QUAKE_MIN_MAG = s.quakeMinMag;
+    SHOW_VOLCANOES = s.showVolcanoes;
+    VOLCANO_MIN_VEI = s.volcanoMinVei;
     SHOW_AURORA = s.showAurora;
     SHOW_GRID = s.showGrid;
     SHOW_WORK = s.showWorkHours;
@@ -1500,6 +1600,7 @@ function tick() {
     refreshSats(true);   // nur eingeschaltete Objekte ohne Bahnelemente
     // Neu laden beim Einschalten oder wenn die Mindeststärke einen anderen Feed braucht.
     if (SHOW_QUAKES && (!quakesLoaded || quakeFeedLoaded !== quakeFeed(QUAKE_MIN_MAG))) refreshQuakes();
+    if (SHOW_VOLCANOES && !volcanoesLoaded) refreshVolcanoes();
     if (SHOW_AURORA && !aurora) refreshAurora();
     if (SHOW_STORMS && !stormsLoaded) refreshStorms();
   });

@@ -463,6 +463,56 @@ function renderEditor() {
   });
   syncQuakeRow();
 
+  // Vulkane: Die Daten kommen von einem Dienst ohne CORS-Header, deshalb wird die optionale
+  // Host-Berechtigung beim Einschalten angefragt. Ohne Zustimmung bleibt die Anzeige aus.
+  const volcanoEl = document.getElementById('showVolcanoes');
+  const volcanoVeiEl = document.getElementById('volcanoMinVei');
+  const hasPermissions = typeof chrome !== 'undefined' && chrome.permissions;
+  const syncVolcanoRow = () => {
+    volcanoVeiEl.disabled = !settings.showVolcanoes;
+    document.getElementById('volcanoMinVeiRow').classList.toggle('disabled', !settings.showVolcanoes);
+  };
+  volcanoEl.checked = settings.showVolcanoes;
+  const volcanoMsgEl = document.getElementById('volcanoPermMsg');
+  const showVolcanoMsg = text => { volcanoMsgEl.textContent = text || ''; volcanoMsgEl.hidden = !text; };
+  volcanoEl.addEventListener('change', async () => {
+    showVolcanoMsg('');
+    if (volcanoEl.checked && hasPermissions) {
+      // request() muss direkt in der Nutzeraktion laufen, also vor jedem anderen await.
+      let granted = false;
+      try {
+        granted = await chrome.permissions.request({ origins: [VOLCANO_ORIGIN] });
+        if (!granted) showVolcanoMsg(tr('opt.volcanoPermDenied'));
+      } catch (e) {
+        // Typisch: Die Erweiterung läuft noch mit einem älteren Manifest ohne optional_host_permissions.
+        console.warn('Berechtigung für Vulkandaten konnte nicht angefragt werden:', e);
+        showVolcanoMsg(tr('opt.volcanoPermError', { error: e && e.message ? e.message : String(e) }));
+      }
+      if (!granted) { volcanoEl.checked = false; return; }
+    }
+    settings.showVolcanoes = volcanoEl.checked;
+    syncVolcanoRow();
+    persist();
+  });
+  // Eingeschaltet, aber Berechtigung inzwischen entzogen: Schalter zurücksetzen.
+  if (settings.showVolcanoes && hasPermissions) {
+    chrome.permissions.contains({ origins: [VOLCANO_ORIGIN] }).then(ok => {
+      if (ok) return;
+      settings.showVolcanoes = volcanoEl.checked = false;
+      syncVolcanoRow();
+      persist();
+    }).catch(() => {});
+  }
+  for (const v of VOLCANO_VEIS) {
+    volcanoVeiEl.append(el('option', { value: String(v), textContent: tr(v ? 'opt.veiFrom' : 'opt.veiAll', { v }) }));
+  }
+  volcanoVeiEl.value = String(settings.volcanoMinVei);
+  volcanoVeiEl.addEventListener('change', () => {
+    settings.volcanoMinVei = Number(volcanoVeiEl.value);
+    persist();
+  });
+  syncVolcanoRow();
+
   const updateTimes = () => {
     for (const [e, tz] of timeEls) if (e.isConnected) e.textContent = timeIn(tz);
   };

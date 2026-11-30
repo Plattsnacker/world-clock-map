@@ -174,12 +174,17 @@ const DEFAULT_SETTINGS = {
   selected: DEFAULT_IDS, custom: [], showWeather: false, showSun: true, showMoon: true, showFlags: false,
   centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
+  showVolcanoes: false, volcanoMinVei: 0,
   showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
 };
 
 // Wählbare Mindeststärken für die Erdbebenanzeige (Momenten-Magnitude).
 const QUAKE_MAGNITUDES = [2.5, 3, 4, 4.5, 5, 6];
 const validQuakeMag = m => (QUAKE_MAGNITUDES.includes(m) ? m : DEFAULT_SETTINGS.quakeMinMag);
+
+// Wählbare Mindeststärken für die Vulkananzeige (Vulkanexplosivitätsindex VEI, 0 = alle).
+const VOLCANO_VEIS = [0, 1, 2, 3, 4];
+const validVolcanoVei = v => (VOLCANO_VEIS.includes(v) ? v : DEFAULT_SETTINGS.volcanoMinVei);
 
 // Kartenstile für die Basisebene (Zeichnung in app.js, Namen über tr('mapStyle.<id>')).
 const MAP_STYLES = ['flat', 'relief'];
@@ -234,11 +239,13 @@ async function loadSettings() {
     tempUnit: s.tempUnit === 'f' ? 'f' : 'c',
     clock: s.clock === '12' ? '12' : '24',
     showQuakes: s.showQuakes === true,
+    showVolcanoes: s.showVolcanoes === true,
     showAurora: s.showAurora === true,
     showGrid: s.showGrid === true,
     showWorkHours: s.showWorkHours === true,
     showStorms: s.showStorms === true,
     quakeMinMag: validQuakeMag(Number(s.quakeMinMag)),
+    volcanoMinVei: validVolcanoVei(Number(s.volcanoMinVei)),
     mapStyle: validMapStyle(s.mapStyle),
     lang: validLang(s.lang),
   };
@@ -262,11 +269,13 @@ async function saveSettings(settings) {
     tempUnit: settings.tempUnit === 'f' ? 'f' : 'c',
     clock: settings.clock === '12' ? '12' : '24',
     showQuakes: !!settings.showQuakes,
+    showVolcanoes: !!settings.showVolcanoes,
     showAurora: !!settings.showAurora,
     showGrid: !!settings.showGrid,
     showWorkHours: !!settings.showWorkHours,
     showStorms: !!settings.showStorms,
     quakeMinMag: validQuakeMag(Number(settings.quakeMinMag)),
+    volcanoMinVei: validVolcanoVei(Number(settings.volcanoMinVei)),
     mapStyle: validMapStyle(settings.mapStyle),
     lang: validLang(settings.lang),
   };
