@@ -11,11 +11,12 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **World map in the new tab**: Country outlines on a map from 84° N to 60° S. Antarctica is cut off.
 - **Map style**: Either flat (default) or **relief**, showing mountains, plateaus and ocean depths as shaded relief. The relief comes from the gray shaded relief by [Natural Earth](https://www.naturalearthdata.com/) and is tinted in the colours of the active theme.
 - **Day/night boundary**: The night side is darkened, with a soft twilight down to 12° below the horizon.
-- **Noon in the centre (optional)**: Instead of letting the day/night boundary move across the map, the map itself moves. The place where it is currently 12 noon (sun at its highest) then always stays in the centre. Cities, sun, moon, space stations, earthquakes, aurora and the time zone bar move along, and the map wraps seamlessly at the edges.
+- **Noon in the centre (optional)**: Instead of letting the day/night boundary move across the map, the map itself moves. The place where it is currently 12 noon (sun at its highest) then always stays in the centre. Cities, sun, moon, space stations, earthquakes, volcanoes, aurora and the time zone bar move along, and the map wraps seamlessly at the edges.
 - **Sun at zenith (optional)**: Marks the point where the sun is currently directly overhead (including the equation of time). Hovering shows a tooltip.
 - **Moon with moon phase (optional)**: Marks the point where the moon is currently at its zenith. The disc shows the current phase as seen from the northern hemisphere (waxing = lit on the right). Hovering shows a tooltip with the name of the phase (e.g. "Waxing gibbous") and the illuminated fraction in percent.
 - **Space stations and telescopes (optional)**: Shows the current position of the International Space Station (ISS), the Chinese space station Tiangong and the Hubble Space Telescope, each switchable individually. Each object has its own small icon and colour (ISS in theme colours, Tiangong rose, Hubble violet), along with its ground track: half an orbit back (faint) and one orbit ahead (dashed). The ground track can be hidden per object. The position is updated every 10 seconds. Hovering shows a tooltip with name, coordinates and orbital altitude.
 - **Earthquakes (optional)**: Marks the earthquakes of the last 24 hours as red circles whose size grows with magnitude. The circles slowly "breathe", and every 4 seconds or so a faint wave runs outwards from each of them, two for quakes from the last hour. Older quakes fade. With the system setting "Reduce motion", the markers stay static. The minimum magnitude is adjustable (from 2.5 up to 6.0, default 4.5). Hovering shows a tooltip with magnitude, region, time, coordinates and focal depth. Data from the USGS, updated every 10 minutes.
+- **Volcanic eruptions (optional)**: Marks the currently ongoing volcanic eruptions with an orange volcano cone with a glowing crater. The higher the Volcanic Explosivity Index (VEI) of the eruption, the larger the symbol. The minimum strength is adjustable (all, or from VEI 1 up to VEI 4, default all). Hovering shows a tooltip with name, start of the eruption, the highest VEI so far and the coordinates. Earthquakes and volcanoes share one block on the settings page but can be switched separately. Data from the Smithsonian Institution's [Global Volcanism Program](https://volcano.si.edu/), updated every 6 hours.
 - **Aurora (optional)**: Shows the short-term forecast (30–90 minutes) of the NOAA Space Weather Prediction Center (OVATION model) of where aurora might be visible, as a softly drawn area: green for low, through yellow to red for high probability. Hovering shows a tooltip with the probability at that spot and the forecast time; a city's tooltip also mentions it if it is above 0%. Updated every 10 minutes.
 - **Tropical cyclones (optional)**: Shows active hurricanes, typhoons and cyclones worldwide with a cyclone symbol at their current position, plus the track so far (solid), the forecast (dashed) and the cone of uncertainty. The colour depends on the strength: blue tropical depression, yellow tropical storm, orange hurricane/typhoon. Hovering shows a tooltip with name, strength, maximum wind speed, position and data time. If no storm is currently active, the legend says so. Data from [GDACS](https://www.gdacs.org/), updated every 30 minutes.
 - **Grid and lines (optional)**: Shows a subtle 30° grid, plus the labelled equator, tropics, Arctic Circle and International Date Line. The date line follows a simplified course (Bering Strait, Aleutians, Kiribati, Samoa/Tonga). The Antarctic Circle lies outside the visible map area.
@@ -32,7 +33,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
   - Map style: flat (default) or relief
   - Choice of 101 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
-  - Sun, moon, ISS, Tiangong, Hubble, earthquakes (with minimum magnitude), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
+  - Sun, moon, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
   - Temperature unit: °C (default) or °F
   - Language: German (default), Croatian, Danish, Dutch, English, French, Italian, Low German, Spanish or Swedish; applies to all texts on the map and the settings page, and open tabs switch immediately. Place names are always shown in the local language (e.g. "Lisboa", "København", "Ciudad de México"), or in English for non-Latin scripts (e.g. "Tokyo", "Moscow", "Cairo"). Country names, dates and weekdays follow the selected language (with Low German, country names are in standard German).
@@ -88,15 +89,18 @@ The add-on ID `weltzeit-karte@plattsnacker` is fixed in the manifest. Without a 
 
 | Permission | Purpose |
 | --- | --- |
-| `storage` | Stores the city selection, custom cities and settings in `chrome.storage.sync`. With Chrome or Firefox sync enabled, they are available on all your devices. Weather data, orbital data (ISS, Tiangong, Hubble), earthquake data, the aurora forecast and the tropical cyclone data are cached in `chrome.storage.local`. |
+| `storage` | Stores the city selection, custom cities and settings in `chrome.storage.sync`. With Chrome or Firefox sync enabled, they are available on all your devices. Weather data, orbital data (ISS, Tiangong, Hubble), earthquake and volcano data, the aurora forecast and the tropical cyclone data are cached in `chrome.storage.local`. |
+| `https://webservices.volcano.si.edu/*` (optional) | Only requested when you switch on the volcano display. The Global Volcanism Program's data service does not allow cross-origin requests (CORS), so the extension needs a host permission for it. If you decline, the display stays off. |
 
-Map data, the city catalogue and all calculations are entirely local. As long as weather, space stations and telescopes, earthquakes, aurora and tropical cyclones are switched off (the default), the extension does not download anything from the internet and does not send any data.
+Map data, the city catalogue and all calculations are entirely local. As long as weather, space stations and telescopes, earthquakes, volcanoes, aurora and tropical cyclones are switched off (the default), the extension does not download anything from the internet and does not send any data.
 
 With the weather display switched on, the coordinates of the selected cities (rounded to two decimal places) are sent to the free weather API of [Open-Meteo](https://open-meteo.com/). Neither your own location nor any other personal data is transmitted, and no API key is required. The results are cached for 15 minutes so that not every new tab triggers a request. Free use of Open-Meteo is limited to non-commercial purposes.
 
 For each object switched on (ISS, Tiangong, Hubble), the extension downloads its current orbital elements (TLE) from [CelesTrak](https://celestrak.org/) at most every 6 hours. The requests are the same for all users and contain no data about you or your cities. The positions are calculated locally from them.
 
 With the earthquake display switched on, the extension downloads the list of earthquakes of the last 24 hours from the [USGS](https://earthquake.usgs.gov/earthquakes/feed/) at most every 10 minutes. Depending on the selected minimum magnitude, one of the public feeds is requested. The request is the same for all users and contains no data about you or your cities.
+
+With the volcano display switched on, the extension downloads the list of ongoing volcanic eruptions from the Smithsonian Institution's [Global Volcanism Program](https://volcano.si.edu/) at most every 6 hours. This request, too, is the same for all users and contains no data about you or your cities.
 
 With the aurora display switched on, the extension downloads the current forecast from the [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov/products/aurora-30-minute-forecast) at most every 10 minutes. This request, too, is the same for all users and contains no data about you or your cities.
 
@@ -119,6 +123,7 @@ weltkarte/
 ├── weather.js                 Load and cache weather data from Open-Meteo, draw weather icons
 ├── satellites.js              Load and cache orbital elements of ISS, Tiangong and Hubble from CelesTrak, compute position and ground track
 ├── storms.js                  Load tropical cyclones from GDACS, reduce them to track, forecast and cone of uncertainty, and cache them
+├── volcanoes.js               Load and cache ongoing volcanic eruptions from the Global Volcanism Program
 ├── data/countries-110m.json   Country outlines as TopoJSON (scale 1:110 million)
 ├── data/relief.jpg            Gray shaded relief for the "Relief" map style (Natural Earth, 4000 × 1600 px, cropped to 84° N … 60° S)
 ├── tools/PrepRelief.java      Generates data/relief.jpg from the Natural Earth raster GRAY_50M_SR_OB (not used at runtime)
@@ -138,6 +143,7 @@ weltkarte/
 - **Weather**: All cities are queried in a single batch request to Open-Meteo (`current=temperature_2m,weather_code,is_day`). The WMO weather codes are mapped to seven icon types, which are drawn directly onto the canvas. Open-Meteo allows requests from any origin (CORS), so the extension does not need an additional host permission.
 - **Moon**: Position and phase are calculated using the main perturbation terms of the lunar orbit (after Meeus), accurate to about one degree. The phase results from the elongation between moon and sun.
 - **ISS, Tiangong, Hubble**: The position is calculated locally from the orbital elements (two-line elements; NORAD numbers 25544, 48274 for Tiangong's core module Tianhe, 20580): a Kepler orbit with the secular perturbations caused by the Earth's oblateness (J2) and the orbital decay caused by the residual atmosphere, converted to geographic coordinates via sidereal time and the WGS84 ellipsoid. With fresh orbital elements, the deviation from a full SGP4 calculation is a few to a few tens of kilometres, i.e. less than one pixel to a few pixels on the map. CelesTrak allows requests from any origin (CORS); no host permission is needed.
+- **Volcanoes**: The extension queries the Global Volcanism Program's WFS service (layer `GVP-VOTW:E3WebApp_Eruptions1960`, filter `ContinuingEruption='True'`), which returns position, start and the highest VEI reached so far for each eruption. The service sends no CORS headers; the settings page requests the optional host permission via `chrome.permissions.request()` when the display is switched on.
 - **Languages**: All texts live in `i18n.js` (object `STRINGS`, one block per language with the same keys). Static texts in the HTML pages carry `data-i18n` attributes; dynamic texts are fetched in code via `tr(key, params)`. If a key is missing, German is used. Dates, weekdays, decimal separators and country names come from `Intl` according to the language. The exception is Low German (`nds`): browsers do not support it and would fall back to their own language. It therefore uses `de-DE` as its locale, and weekdays and months are defined in `STRINGS.nds` (`date.weekdays`, `date.weekdaysShort`, `date.months`).
 - **Time zones**: All times come from the browser's time zone database via `Intl.DateTimeFormat`. Daylight saving time is therefore taken into account automatically.
 - **Local testing**: `newtab.html` and `options.html` can also be opened via a simple local web server without an extension context. The settings are then stored in `localStorage`. Opening them directly via `file://` does not work, because the browser then blocks `fetch()` for the map data.
@@ -160,7 +166,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.16.0
+1.17.0
 
 ## Licence
 

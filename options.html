@@ -113,19 +113,42 @@
           </label>
         </div>
       </div>
-      <label class="toggle">
-        <input id="showQuakes" type="checkbox">
-        <span>
-          <span class="toggle-label" data-i18n="opt.showQuakes"></span>
-          <span class="toggle-hint" data-i18n-html="opt.showQuakesHint"></span>
-        </span>
-      </label>
-      <div class="toggle choice sub-option" id="quakeMinMagRow">
-        <span>
-          <span class="toggle-label" id="quakeMinMagLabel" data-i18n="opt.quakeMinMag"></span>
-          <span class="toggle-hint" data-i18n="opt.quakeMinMagHint"></span>
-        </span>
-        <select id="quakeMinMag" aria-labelledby="quakeMinMagLabel"></select>
+      <div class="toggle-group" role="group" aria-labelledby="geoLabel">
+        <div class="toggle group-head">
+          <span>
+            <span class="toggle-label" id="geoLabel" data-i18n="opt.geo"></span>
+            <span class="toggle-hint" data-i18n="opt.geoHint"></span>
+          </span>
+        </div>
+        <label class="toggle sub-option">
+          <input id="showQuakes" type="checkbox">
+          <span>
+            <span class="toggle-label" data-i18n="opt.showQuakes"></span>
+            <span class="toggle-hint" data-i18n-html="opt.showQuakesHint"></span>
+          </span>
+        </label>
+        <div class="toggle choice sub-option nested" id="quakeMinMagRow">
+          <span>
+            <span class="toggle-label" id="quakeMinMagLabel" data-i18n="opt.quakeMinMag"></span>
+            <span class="toggle-hint" data-i18n="opt.quakeMinMagHint"></span>
+          </span>
+          <select id="quakeMinMag" aria-labelledby="quakeMinMagLabel"></select>
+        </div>
+        <label class="toggle sub-option">
+          <input id="showVolcanoes" type="checkbox">
+          <span>
+            <span class="toggle-label" data-i18n="opt.showVolcanoes"></span>
+            <span class="toggle-hint" data-i18n-html="opt.showVolcanoesHint"></span>
+            <span class="toggle-hint perm-msg" id="volcanoPermMsg" role="alert" hidden></span>
+          </span>
+        </label>
+        <div class="toggle choice sub-option nested" id="volcanoMinVeiRow">
+          <span>
+            <span class="toggle-label" id="volcanoMinVeiLabel" data-i18n="opt.volcanoMinVei"></span>
+            <span class="toggle-hint" data-i18n="opt.volcanoMinVeiHint"></span>
+          </span>
+          <select id="volcanoMinVei" aria-labelledby="volcanoMinVeiLabel"></select>
+        </div>
       </div>
       <label class="toggle">
         <input id="showAurora" type="checkbox">
@@ -245,6 +268,7 @@
   </div>
 
   <script src="cities.js"></script>
+  <script src="volcanoes.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
