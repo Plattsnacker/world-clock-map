@@ -85,9 +85,11 @@ function canvasColors(t) {
     },
     // Erdbeben in festem Rot, damit sie sich von Städten und eigener Zeitzone abheben.
     quake: dark ? '#ff5d4f' : '#d7362a',
-    // Vulkane in Orange mit gelb glühendem Krater, ebenfalls unabhängig vom Theme.
-    volcano: dark ? '#ff922b' : '#e8590c',
+    // Vulkane als dunkler Kegel mit pulsierendem Glutschein, ebenfalls unabhängig vom Theme.
+    volcano: dark ? '#6e5a50' : '#4f3e36',
+    volcanoEdge: dark ? '#a08a7e' : '#3a2c26',
     volcanoGlow: dark ? '#ffd43b' : '#f59f00',
+    volcanoEmber: dark ? '#ff6b1a' : '#e8590c',
     grid: rgba(t.text, dark ? 0.07 : 0.1),
     gridLine: rgba(t.text, dark ? 0.3 : 0.4),
     gridLabel: rgba(t.text, dark ? 0.5 : 0.6),
@@ -273,7 +275,7 @@ let quakeMarks = [];
 // damit nicht alle im Gleichtakt pulsieren.
 const QUAKE_PERIOD = 3800;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const quakePhase = id => {
+const markPhase = id => {
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return (h % 1000) / 1000;
@@ -291,7 +293,7 @@ function renderQuakes(now) {
   for (const q of visible) {
     const x = projX(q.lon), y = projY(q.lat), r = quakeRadius(q.mag);
     const age = Math.min(1, Math.max(0, (t - q.time) / QUAKE_WINDOW));   // 0 = gerade eben, 1 = vor 24 h
-    quakeMarks.push({ x, y, r, age, fresh: t - q.time < 3600000, phase: quakePhase(q.id) });
+    quakeMarks.push({ x, y, r, age, fresh: t - q.time < 3600000, phase: markPhase(q.id) });
 
     const when = new Date(q.time);
     const lines = [];
@@ -378,15 +380,40 @@ function formatEruptionStart(s) {
     : { month: 'long', year: 'numeric' });
 }
 
-// Kegelstumpf mit glühendem Krater; Breite wächst mit dem VEI (0 → 9 px, 4 → 18 px).
-function drawVolcano(x, y, vei) {
-  const w = 9 + vei * 2.25, h = w * 0.78, top = w * 0.3;
+// Sichtbare Vulkane mit Bildschirmposition; wird in render() bestimmt und von drawVolcanoes()
+// in jedem Animationsbild gezeichnet.
+let volcanoMarks = [];
+const VOLCANO_PERIOD = 2900;   // Zyklusdauer des Glutscheins in ms
+
+// Maße des Kegelstumpfs; Breite wächst mit dem VEI (0 → 9 px, 4 → 18 px).
+const volcanoSize = vei => {
+  const w = 9 + vei * 2.25, h = w * 0.78;
+  return { w, h, top: w * 0.3, r: Math.max(w / 2, h * 0.6) };
+};
+
+// Glutstärke 0…1 zum Zeitpunkt ms: langsames Atmen, von einer schnelleren, schwächeren
+// Welle überlagert, damit es nicht mechanisch wirkt. Ohne Bewegung ein fester Mittelwert.
+function volcanoHeat(ms, phase) {
+  if (reducedMotion.matches) return 0.6;
+  const k = ms / VOLCANO_PERIOD + phase;
+  return 0.5 + 0.35 * Math.sin(k * Math.PI * 2) + 0.15 * Math.sin(k * Math.PI * 2 * 2.7 + phase * 5);
+}
+
+// Dunkler Kegelstumpf, aus dessen Krater ein pulsierender Glutschein leuchtet.
+function drawVolcano(m, ms) {
+  const { x, y, vei } = m;
+  const { w, h, top } = volcanoSize(vei);
   const yTop = y - h * 0.6, yBase = y + h * 0.4;
-  const glow = ctx.createRadialGradient(x, yTop, 0, x, yTop, top + 4 + vei);
-  glow.addColorStop(0, rgba(COLORS.volcanoGlow, 0.85));
-  glow.addColorStop(1, rgba(COLORS.volcanoGlow, 0));
+  const heat = volcanoHeat(ms, m.phase);
+
+  // Glutschein hinter dem Kegel: Radius und Helligkeit atmen mit.
+  const gr = (top + 4 + vei) * (0.85 + 0.35 * heat);
+  const glow = ctx.createRadialGradient(x, yTop, 0, x, yTop, gr);
+  glow.addColorStop(0, rgba(COLORS.volcanoGlow, 0.45 + 0.45 * heat));
+  glow.addColorStop(0.45, rgba(COLORS.volcanoEmber, 0.25 + 0.3 * heat));
+  glow.addColorStop(1, rgba(COLORS.volcanoEmber, 0));
   ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.arc(x, yTop, top + 4 + vei, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, yTop, gr, 0, Math.PI * 2); ctx.fill();
 
   ctx.beginPath();
   ctx.moveTo(x - w / 2, yBase);
@@ -395,46 +422,50 @@ function drawVolcano(x, y, vei) {
   ctx.lineTo(x + w / 2, yBase);
   ctx.closePath();
   ctx.lineJoin = 'round';
-  ctx.fillStyle = rgba(COLORS.volcano, 0.8);
+  ctx.fillStyle = rgba(COLORS.volcano, 0.92);
   ctx.fill();
   ctx.strokeStyle = COLORS.dotStroke;
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.strokeStyle = COLORS.volcano;
+  ctx.strokeStyle = COLORS.volcanoEdge;
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.strokeStyle = COLORS.volcanoGlow;
+  // Glut im Krater, die mit dem Schein heller und dunkler wird.
+  ctx.strokeStyle = rgba(COLORS.volcanoGlow, 0.7 + 0.3 * heat);
   ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(x - top / 2, yTop); ctx.lineTo(x + top / 2, yTop); ctx.stroke();
-  return Math.max(w / 2, h * 0.6);
+}
+
+function drawVolcanoes(ms) {
+  for (const m of volcanoMarks) drawVolcano(m, ms);
 }
 
 function renderVolcanoes() {
+  volcanoMarks = [];
   if (!SHOW_VOLCANOES) return;
-  ctx.save();
   // Schwache zuerst, damit starke obenauf liegen.
   for (const v of visibleVolcanoes().sort((a, b) => (a.vei ?? 0) - (b.vei ?? 0))) {
-    const x = projX(v.lon), y = projY(v.lat);
-    const r = drawVolcano(x, y, v.vei ?? 0);
+    const x = projX(v.lon), y = projY(v.lat), vei = v.vei ?? 0;
+    volcanoMarks.push({ x, y, vei, phase: markPhase(`${v.name}|${v.lat}|${v.lon}`) });
+    const r = volcanoSize(vei).r;
     const lines = [];
     if (v.start) lines.push(tr('volcano.since', { date: formatEruptionStart(v.start) }));
     lines.push(v.vei != null ? tr('volcano.vei', { v: v.vei }) : tr('volcano.veiUnknown'));
     lines.push(formatLatLon(v.lat, v.lon, 2));
     hoverTargets.push({ x, y, r: Math.max(r + 2, 8), title: tr('volcano.title', { name: v.name }), lines });
   }
-  ctx.restore();
 }
 
 // ---------- Ebenen und Animation ----------
 
 // render() zeichnet zwei zwischengespeicherte Ebenen: darunter Karte, Nacht und Polarlicht,
-// darüber Mond, Sonne, Städte, ISS, Tiangong und Hubble. compose() setzt sie mit den Beben dazwischen
-// zusammen, sodass für die Animation nicht die ganze Karte neu berechnet werden muss.
+// darüber Mond, Sonne, Städte, ISS, Tiangong und Hubble. compose() setzt sie mit Vulkanen und Beben
+// dazwischen zusammen, sodass für die Animation nicht die ganze Karte neu berechnet werden muss.
 const underLayer = document.createElement('canvas');
 const overLayer = document.createElement('canvas');
-const QUAKE_FPS = 24;   // für die langsame Bewegung genügt das
+const ANIM_FPS = 24;   // für die langsame Bewegung genügt das
 let animId = 0, lastFrame = 0;
 
 function compose(ms) {
@@ -442,26 +473,31 @@ function compose(ms) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(underLayer, 0, 0);
+  ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawVolcanoes(ms);
   drawQuakes(ms);
+  ctx.restore();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(overLayer, 0, 0);
 }
 
-function animateQuakes(ms) {
+const hasAnimatedMarks = () => (quakeMarks.length > 0 || volcanoMarks.length > 0) && !reducedMotion.matches;
+
+function animateMarks(ms) {
   animId = 0;
-  if (!quakeMarks.length || reducedMotion.matches) return;
-  if (ms - lastFrame >= 1000 / QUAKE_FPS - 2) {
+  if (!hasAnimatedMarks()) return;
+  if (ms - lastFrame >= 1000 / ANIM_FPS - 2) {
     lastFrame = ms;
     compose(ms);
   }
-  animId = requestAnimationFrame(animateQuakes);
+  animId = requestAnimationFrame(animateMarks);
 }
 
-function startQuakeAnimation() {
-  if (!animId && quakeMarks.length && !reducedMotion.matches) animId = requestAnimationFrame(animateQuakes);
+function startMarkAnimation() {
+  if (!animId && hasAnimatedMarks()) animId = requestAnimationFrame(animateMarks);
 }
-reducedMotion.addEventListener('change', () => { compose(performance.now()); startQuakeAnimation(); });
+reducedMotion.addEventListener('change', () => { compose(performance.now()); startMarkAnimation(); });
 
 // ---------- Polarlicht ----------
 
@@ -1327,7 +1363,7 @@ function render(now) {
     ctx = mainCtx;
   }
   compose(performance.now());
-  startQuakeAnimation();
+  startMarkAnimation();
   updateTooltip();
   updateLegend();
 }
@@ -1366,7 +1402,7 @@ function renderLayers(now) {
 
   renderStorms();
 
-  // Beben: nur Positionen und Tooltips, gezeichnet werden sie in compose().
+  // Vulkane und Beben: nur Positionen und Tooltips, gezeichnet werden sie in compose().
   renderVolcanoes();
 
   renderQuakes(now);
