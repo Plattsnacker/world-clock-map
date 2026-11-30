@@ -1023,7 +1023,8 @@ function buildBaseLayer() {
       b.fill('evenodd');
     }
     if (MAP_STYLE === 'relief') drawRelief(b);
-    b.strokeStyle = COLORS.border;
+    const satellite = MAP_STYLE === 'satellite' && drawSatellite(b);
+    b.strokeStyle = satellite ? 'rgba(255, 255, 255, 0.3)' : COLORS.border;
     b.lineWidth = 0.6;
     b.stroke();
   }
@@ -1141,17 +1142,36 @@ function drawDots(b) {
   b.fill();
 }
 
-// Schummerung für den Kartenstil „Relief“ (Natural Earth, auf 84° N … 60° S zugeschnitten,
-// Land und Meer getrennt um Grau 128 normalisiert, siehe tools/PrepRelief.java). Wird erst
-// geladen, wenn der Stil gewählt ist; bis dahin bleibt die Karte flach.
-let reliefImg = null;
-function reliefImage() {
-  if (!reliefImg) {
-    reliefImg = new Image();
-    reliefImg.onload = () => { if (MAP_STYLE === 'relief' && cssW) { buildBaseLayer(); render(new Date()); } };
-    reliefImg.src = 'data/relief.jpg';
+// Rasterbilder der Kartenstile „Relief“ und „Satellit“ (auf 84° N … 60° S zugeschnitten).
+// Jedes Bild wird erst geladen, wenn sein Stil gewählt ist; bis dahin bleibt die Karte flach,
+// danach wird die Basisebene neu aufgebaut.
+const mapImages = {};
+function mapImage(style, src) {
+  let img = mapImages[style];
+  if (!img) {
+    img = mapImages[style] = new Image();
+    img.onload = () => { if (MAP_STYLE === style && cssW) { buildBaseLayer(); render(new Date()); } };
+    img.src = src;
   }
-  return reliefImg.complete && reliefImg.naturalWidth ? reliefImg : null;
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+// Schummerung (Natural Earth, Land und Meer getrennt um Grau 128 normalisiert,
+// siehe tools/PrepRelief.java).
+const reliefImage = () => mapImage('relief', 'data/relief.jpg');
+
+// Kartenstil „Satellit“: NASA Blue Marble Next Generation (Juli 2004, mit Relief und
+// Meerestiefen, siehe tools/PrepSatellite.java). Ersetzt Meer- und Landfarben des Themes
+// vollständig; Grenzen werden neutral hell darübergezeichnet. Liefert false, solange das
+// Bild noch lädt.
+function drawSatellite(b) {
+  const img = mapImage('satellite', 'data/satellite.jpg');
+  if (!img) return false;
+  b.save();
+  b.imageSmoothingQuality = 'high';
+  b.drawImage(img, 0, 0, cssW, cssH);
+  b.restore();
+  return true;
 }
 
 // Legt die Schummerung per hard-light über Meer und Land: Grau 128 lässt die Theme-Farbe

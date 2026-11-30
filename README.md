@@ -9,7 +9,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 ## Funktionen
 
 - **Weltkarte im neuen Tab**: Länderumrisse auf einer Karte von 84° N bis 60° S. Die Antarktis ist abgeschnitten.
-- **Kartenstil**: Wahlweise flach (Standard), als **Relief** mit Gebirgen, Hochebenen und Meerestiefen als Schummerung, **politisch** (jedes Land in einer eigenen Abstufung der Landfarbe, Nachbarländer immer verschieden), als **Punktraster** (Land aus gleichmäßig verteilten Punkten) oder mit **Wasserlinien** (Konturlinien entlang der Küsten wie auf alten Atlanten). Das Relief stammt aus dem Graurelief von [Natural Earth](https://www.naturalearthdata.com/). Alle Stile werden in den Farben des aktiven Themes gezeichnet.
+- **Kartenstil**: Wahlweise flach (Standard), als **Relief** mit Gebirgen, Hochebenen und Meerestiefen als Schummerung, **politisch** (jedes Land in einer eigenen Abstufung der Landfarbe, Nachbarländer immer verschieden), als **Punktraster** (Land aus gleichmäßig verteilten Punkten) mit **Wasserlinien** (Konturlinien entlang der Küsten wie auf alten Atlanten) oder als **Satellit** (Satellitenbild „Blue Marble“ der NASA). Das Relief stammt aus dem Graurelief von [Natural Earth](https://www.naturalearthdata.com/). Alle Stile außer „Satellit“ werden in den Farben des aktiven Themes gezeichnet; beim Satellitenbild bestimmt das Theme nur noch Nachtschatten, Markierungen und Oberfläche.
 - **Tag/Nacht-Grenze**: Die Nachtseite wird abgedunkelt, mit weicher Dämmerung bis 12° unter dem Horizont.
 - **Mittag in der Mitte (optional)**: Statt die Tag/Nacht-Grenze über die Karte wandern zu lassen, verschiebt sich die Karte selbst. Der Ort, an dem gerade 12 Uhr mittags ist (Sonnenhöchststand), steht dann immer in der Mitte. Städte, Sonne, Mond, Raumstationen, Erdbeben, Vulkane, Polarlichter und die Zeitzonenleiste wandern mit, am Rand läuft die Karte nahtlos weiter.
 - **Sonne im Zenit (optional)**: Markiert den Punkt, an dem die Sonne gerade senkrecht steht (inklusive Zeitgleichung). Beim Überfahren mit der Maus erscheint ein Tooltip.
@@ -31,7 +31,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 - **Einstellungsseite**:
   - Zwölf Farb-Themes (Nacht, Hell, Atlas, Ozean, Abendrot, Terminal, Herbst, Hochkontrast, Rosé, Neon, Golden, Wiese) mit Vorschau
   - Eigenes Theme: alle Karten- und Oberflächenfarben sowie die Nachtintensität frei einstellbar
-  - Kartenstil: flach (Standard), Relief, politisch, Punktraster oder Wasserlinien
+  - Kartenstil: flach (Standard), Relief, politisch, Punktraster, Wasserlinien oder Satellit
   - Auswahl aus 101 Städten, gruppiert nach Regionen (Nordamerika, Mittel- & Südamerika, Europa, Afrika, Asien, Ozeanien)
   - Sonne, Mond, ISS, Tiangong, Hubble, Erdbeben und Vulkanausbrüche (jeweils mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit und Wetteranzeige einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
   - Uhrzeitformat: 24 Stunden (Standard) oder 12 Stunden mit AM/PM; gilt für Kopfzeile, Städte, Zeitzonenleiste und Sonnenzeiten
@@ -127,6 +127,8 @@ weltkarte/
 ├── data/countries-110m.json   Länderumrisse als TopoJSON (Maßstab 1:110 Mio.)
 ├── data/relief.jpg            Graurelief für den Kartenstil „Relief“ (Natural Earth, 4000 × 1600 px, auf 84° N … 60° S zugeschnitten)
 ├── tools/PrepRelief.java      Erzeugt data/relief.jpg aus dem Natural-Earth-Raster GRAY_50M_SR_OB (nicht Teil der Laufzeit)
+├── data/satellite.jpg         Satellitenbild für den Kartenstil „Satellit“ (NASA Blue Marble Next Generation, Juli 2004, 4000 × 1600 px, auf 84° N … 60° S zugeschnitten)
+├── tools/PrepSatellite.java   Erzeugt data/satellite.jpg aus world.topo.bathy.200407.3x5400x2700.jpg der NASA (nicht Teil der Laufzeit)
 ├── flags/                     Landesflaggen als SVG (4:3) aus flag-icons, mit eigener MIT-Lizenz
 ├── docs/                      Screenshots für die README
 └── icons/                     Icons in 16, 48 und 128 px
@@ -138,6 +140,7 @@ weltkarte/
 - **Chrome und Firefox aus einer Codebasis**: Der Code nutzt den Namensraum `chrome.*`. Firefox stellt ihn in Manifest V3 ebenfalls bereit, auch mit Promises. Firefox-spezifisch ist nur der Block `browser_specific_settings` im Manifest (Add-on-ID, Mindestversion, Angabe zur Datenerhebung). Chrome ignoriert ihn.
 - **Rendering**: Die Karte wird auf ein `<canvas>` in einfacher Plattkarten-Projektion gezeichnet und an die Pixeldichte des Bildschirms angepasst. Land, Grenzen und Zeitzonen-Streifen liegen in einer gecachten Basisebene. Nur Nachtschatten, Sonne, Mond, Raumstationen und Städte werden neu gezeichnet.
 - **Relief**: `data/relief.jpg` ist das Natural-Earth-Raster `GRAY_50M_SR_OB`, auf den Kartenausschnitt zugeschnitten. Land und Meer sind getrennt so normalisiert, dass Grau 128 „neutral“ bedeutet. Die Basisebene legt das Bild per `hard-light` (60 % Deckkraft) über die Theme-Farben: hellere Werte (Gebirge, Schelf) hellen auf, dunklere (Tiefland, Tiefsee) dunkeln ab. Das Bild wird erst geladen, wenn der Stil gewählt ist. Neu erzeugen mit JDK 11+: `java tools/PrepRelief.java GRAY_50M_SR_OB.tif data/relief.jpg 4000 0.85`.
+- **Satellit**: `data/satellite.jpg` ist das NASA-Bild „Blue Marble Next Generation“ (Juli 2004, mit Relief und Meerestiefen), auf den Kartenausschnitt zugeschnitten. Es ersetzt Meer- und Landfarben des Themes vollständig, die Grenzen werden neutral hell darübergezeichnet. Wie das Relief wird es erst geladen, wenn der Stil gewählt ist. Neu erzeugen mit JDK 11+: `java tools/PrepSatellite.java world.topo.bathy.200407.3x5400x2700.jpg data/satellite.jpg 4000 0.85`.
 - **Politisch**: Länder, die im TopoJSON eine Grenzlinie (Arc) teilen, gelten als Nachbarn. Beim Laden bekommt jedes Land per gieriger Färbung (Länder mit vielen Nachbarn zuerst) eine von fünf Abstufungen, die aus der Landfarbe schrittweise zur Grenzfarbe gemischt werden. Bei hellem Land sind die Schritte größer, damit die Unterschiede sichtbar bleiben.
 - **Punktraster und Wasserlinien**: Beide Stile kommen ohne zusätzliche Daten aus und werden beim Aufbau der Basisebene aus den Länderumrissen berechnet. Für das Punktraster wird die Landmaske offscreen gerendert und an einem Raster mit ganzzahliger Spaltenzahl abgetastet, damit es bei „Mittag in der Mitte“ nahtlos umbricht. Jede Wasserlinie ist ein breiter Strich um die Küste, dessen Inneres per `destination-out` wieder ausgestanzt wird; die Ebene wird um ±Kartenbreite versetzt wiederholt, damit Linien über den Kartenrand weiterlaufen.
 - **Aktualisierung**: Die Uhr in der Kopfzeile läuft sekündlich, die Karte wird einmal pro Minute neu gezeichnet (mit eingeschalteter ISS, Tiangong oder Hubble alle 10 Sekunden) und zusätzlich, sobald der Tab wieder sichtbar wird.
@@ -168,7 +171,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.19.0
+1.20.0
 
 ## Lizenz
 
@@ -177,3 +180,5 @@ Veröffentlicht unter der [MIT-Lizenz](LICENSE).
 Die Flaggen in `flags/` stammen aus [flag-icons](https://github.com/lipis/flag-icons) (MIT-Lizenz, siehe `flags/LICENSE`).
 
 Das Relief in `data/relief.jpg` basiert auf [Natural Earth](https://www.naturalearthdata.com/) (gemeinfrei).
+
+Das Satellitenbild in `data/satellite.jpg` stammt aus „Blue Marble Next Generation“ von [NASA Earth Observatory](https://science.nasa.gov/earth/earth-observatory/) (Reto Stöckli, NASA Goddard Space Flight Center; gemeinfrei).
