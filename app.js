@@ -29,6 +29,8 @@ let MAP_STYLE = DEFAULT_SETTINGS.mapStyle;
 let weather = new Map();   // weatherKey(city) -> { temp, code, day } (weather.js)
 let weatherLoadedAt = 0;
 
+const LAND_TONES = 5;    // Abstufungen der Landfarbe im Stil „Politisch“
+
 // Canvas-Farben, abgeleitet aus dem aktiven Theme (themes.js).
 let COLORS = canvasColors(resolveTheme(DEFAULT_THEME_STATE));
 
@@ -42,6 +44,10 @@ function canvasColors(t) {
     coast: t.border,                  // Wasserlinien; Deckkraft je Linie über coastAlpha
     coastAlpha: dark ? 0.5 : 0.7,
     landDot: mixHex(t.land, t.border, 0.3), // Punktraster: etwas kräftiger als die Landfläche
+    // Politisch: Landfarbe schrittweise zur Grenzfarbe gemischt; helles Land braucht
+    // stärkere Schritte, damit die Abstufungen sichtbar bleiben.
+    landTones: Array.from({ length: LAND_TONES }, (_, i) =>
+      mixHex(t.land, t.border, i * (luminance(t.land) > 0.6 ? 0.09 : 0.07))),
     band: rgba(t.text, 0.025),
     bandLine: rgba(t.text, 0.05),
     city: t.accent,
@@ -817,6 +823,7 @@ const mapWrap = document.getElementById('mapWrap');
 const bandsEl = document.getElementById('bands');
 
 let rings = [];          // Länderumrisse als Arrays von [lon, lat]
+let ringTones = [];      // je Ring: Abstufung 0 … LAND_TONES−1 für den Stil „Politisch“
 let cssW = 0, cssH = 0, dpr = 1;
 let baseLayer = null;    // gecachte Karte ohne zeitabhängige Elemente
 let lastSlot = -1;          // letzter Zeichen-Zeitschlitz (tick)
@@ -889,10 +896,41 @@ async function loadMap() {
     return pts;
   };
 
+  // Abstufung je Land für den Stil „Politisch“: Länder, die eine Grenzlinie (Arc) teilen,
+  // sind Nachbarn. Gierige Färbung, Länder mit vielen Nachbarn zuerst; reichen die Töne
+  // nicht, gewinnt der Ton, den die wenigsten Nachbarn haben.
+  const geoms = topo.objects.countries.geometries.filter(g => g.id !== '010'); // ohne Antarktis
+  const arcOwners = new Map();
+  geoms.forEach((g, gi) => {
+    const polys = g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : [];
+    for (const poly of polys) for (const r of poly) for (const a of r) {
+      const k = a < 0 ? ~a : a;
+      if (!arcOwners.has(k)) arcOwners.set(k, new Set());
+      arcOwners.get(k).add(gi);
+    }
+  });
+  const neighbors = geoms.map(() => new Set());
+  for (const owners of arcOwners.values()) {
+    for (const a of owners) for (const b of owners) if (a !== b) neighbors[a].add(b);
+  }
+  const tone = new Array(geoms.length).fill(-1);
+  [...geoms.keys()].sort((a, b) => neighbors[b].size - neighbors[a].size).forEach(gi => {
+    const used = new Array(LAND_TONES).fill(0);
+    for (const n of neighbors[gi]) if (tone[n] >= 0) used[tone[n]]++;
+    // Bei Gleichstand ab einem vom Land abhängigen Ton suchen, damit Inseln ohne
+    // Nachbarn nicht alle denselben Ton bekommen.
+    let best = 0;
+    for (let s = 0; s < LAND_TONES; s++) {
+      const t = (gi + s) % LAND_TONES;
+      if (used[t] < used[best] || s === 0) best = t;
+    }
+    tone[gi] = best;
+  });
+
   // Ringe, die die Datumsgrenze überqueren (Russland, Fidschi), werden
   // "abgewickelt" und zusätzlich um ±360° verschoben gezeichnet.
-  const out = [];
-  const add = pts => {
+  const out = [], tones = [];
+  const add = (pts, t) => {
     let prev = pts[0][0], shift = 0, min = Infinity, max = -Infinity;
     const unwrapped = pts.map(([lon, lat]) => {
       if (lon - prev > 180) shift -= 360;
@@ -902,17 +940,16 @@ async function loadMap() {
       min = Math.min(min, l); max = Math.max(max, l);
       return [l, lat];
     });
-    out.push(unwrapped);
-    if (max > 180) out.push(unwrapped.map(([l, lat]) => [l - 360, lat]));
-    if (min < -180) out.push(unwrapped.map(([l, lat]) => [l + 360, lat]));
+    out.push(unwrapped); tones.push(t);
+    if (max > 180) { out.push(unwrapped.map(([l, lat]) => [l - 360, lat])); tones.push(t); }
+    if (min < -180) { out.push(unwrapped.map(([l, lat]) => [l + 360, lat])); tones.push(t); }
   };
 
-  for (const g of topo.objects.countries.geometries) {
-    if (g.id === '010') continue; // Antarktis liegt außerhalb des Ausschnitts
-    if (g.type === 'Polygon') g.arcs.forEach(r => add(ring(r)));
-    else if (g.type === 'MultiPolygon') g.arcs.forEach(poly => poly.forEach(r => add(ring(r))));
-  }
-  return out;
+  geoms.forEach((g, gi) => {
+    if (g.type === 'Polygon') g.arcs.forEach(r => add(ring(r), tone[gi]));
+    else if (g.type === 'MultiPolygon') g.arcs.forEach(poly => poly.forEach(r => add(ring(r), tone[gi])));
+  });
+  return { rings: out, tones };
 }
 
 // ---------- Projektion ----------
@@ -977,9 +1014,14 @@ function buildBaseLayer() {
   if (MAP_STYLE === 'dots') {
     drawDots(b);
   } else {
-    traceLand(b);
-    b.fillStyle = COLORS.land;
-    b.fill('evenodd');
+    if (MAP_STYLE === 'political') {
+      fillPolitical(b);
+      traceLand(b);
+    } else {
+      traceLand(b);
+      b.fillStyle = COLORS.land;
+      b.fill('evenodd');
+    }
     if (MAP_STYLE === 'relief') drawRelief(b);
     b.strokeStyle = COLORS.border;
     b.lineWidth = 0.6;
@@ -1012,6 +1054,25 @@ function traceLand(c, dx = 0) {
       if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
     });
     c.closePath();
+  }
+}
+
+// Kartenstil „Politisch“: jedes Land in einer von LAND_TONES Abstufungen der Landfarbe
+// (ringTones aus loadMap, Nachbarländer verschieden). Ein Pfad je Ton; evenodd lässt
+// Enklaven wie Lesotho offen, die als eigenes Land in einem anderen Ton gefüllt werden.
+function fillPolitical(b) {
+  for (let t = 0; t < LAND_TONES; t++) {
+    b.beginPath();
+    rings.forEach((r, k) => {
+      if (ringTones[k] !== t) return;
+      r.forEach(([lon, lat], i) => {
+        const x = baseX(lon), y = projY(lat);
+        if (i === 0) b.moveTo(x, y); else b.lineTo(x, y);
+      });
+      b.closePath();
+    });
+    b.fillStyle = COLORS.landTones[t];
+    b.fill('evenodd');
   }
 }
 
@@ -1619,7 +1680,7 @@ function tick() {
   applyI18n();
   updateHeader(new Date());
   const [map, settings, themeState] = await Promise.all([loadMap(), loadSettings(), loadThemeState()]);
-  rings = map;
+  ({ rings, tones: ringTones } = map);
   if (settings.lang !== LANG) { setLanguage(settings.lang); applyI18n(); updateHeader(new Date()); }
   CITIES = resolveCities(settings);
   SHOW_WEATHER = settings.showWeather;

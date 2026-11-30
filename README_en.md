@@ -9,7 +9,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 ## Features
 
 - **World map in the new tab**: Country outlines on a map from 84° N to 60° S. Antarctica is cut off.
-- **Map style**: Flat (default), **relief** showing mountains, plateaus and ocean depths as shaded relief, **dot grid** (land made of evenly spaced dots) or **waterlines** (contour lines along the coasts as on old atlases). The relief comes from the gray shaded relief by [Natural Earth](https://www.naturalearthdata.com/). All styles are drawn in the colours of the active theme.
+- **Map style**: Flat (default), **relief** showing mountains, plateaus and ocean depths as shaded relief, **political** (each country in its own shade of the land colour, neighbours always different), **dot grid** (land made of evenly spaced dots) or **waterlines** (contour lines along the coasts as on old atlases). The relief comes from the gray shaded relief by [Natural Earth](https://www.naturalearthdata.com/). All styles are drawn in the colours of the active theme.
 - **Day/night boundary**: The night side is darkened, with a soft twilight down to 12° below the horizon.
 - **Noon in the centre (optional)**: Instead of letting the day/night boundary move across the map, the map itself moves. The place where it is currently 12 noon (sun at its highest) then always stays in the centre. Cities, sun, moon, space stations, earthquakes, volcanoes, aurora and the time zone bar move along, and the map wraps seamlessly at the edges.
 - **Sun at zenith (optional)**: Marks the point where the sun is currently directly overhead (including the equation of time). Hovering shows a tooltip.
@@ -31,7 +31,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Settings page**:
   - Twelve colour themes (Night, Light, Atlas, Ocean, Sunset, Terminal, Autumn, High contrast, Rosé, Neon, Golden, Meadow) with preview
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
-  - Map style: flat (default), relief, dot grid or waterlines
+  - Map style: flat (default), relief, political, dot grid or waterlines
   - Choice of 101 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
   - Sun, moon, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
@@ -138,6 +138,7 @@ weltkarte/
 - **Chrome and Firefox from one code base**: The code uses the `chrome.*` namespace. Firefox provides it in Manifest V3 as well, including promises. The only Firefox-specific part is the `browser_specific_settings` block in the manifest (add-on ID, minimum version, data collection declaration). Chrome ignores it.
 - **Rendering**: The map is drawn on a `<canvas>` in a simple equirectangular projection and adapted to the screen's pixel density. Land, borders and time zone bands live in a cached base layer. Only the night shade, sun, moon, space stations and cities are redrawn.
 - **Relief**: `data/relief.jpg` is the Natural Earth raster `GRAY_50M_SR_OB`, cropped to the map extent. Land and sea are normalised separately so that gray 128 means "neutral". The base layer blends the image over the theme colours with `hard-light` (60 % opacity): lighter values (mountains, shelves) brighten, darker ones (lowlands, deep sea) darken. The image is only loaded once the style is selected. To regenerate with JDK 11+: `java tools/PrepRelief.java GRAY_50M_SR_OB.tif data/relief.jpg 4000 0.85`.
+- **Political**: Countries that share a border line (arc) in the TopoJSON count as neighbours. On load, each country gets one of five shades by greedy colouring (countries with many neighbours first); the shades are mixed step by step from the land colour towards the border colour. With light land the steps are larger so the differences stay visible.
 - **Dot grid and waterlines**: Both styles need no extra data and are computed from the country outlines when the base layer is built. For the dot grid, the land mask is rendered offscreen and sampled on a grid with an integer number of columns, so it wraps seamlessly with "Noon in the centre". Each waterline is a wide stroke around the coast whose inside is punched out again with `destination-out`; the layer is repeated shifted by ±map width so lines continue across the map edge.
 - **Updates**: The clock in the header ticks every second; the map is redrawn once a minute (every 10 seconds with the ISS, Tiangong or Hubble switched on) and additionally whenever the tab becomes visible again.
 - **TopoJSON**: Decoded directly in `app.js` without a library. Polygons that cross the date line (e.g. Russia, Fiji) are "unwrapped" and drawn twice with an offset.
@@ -167,7 +168,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.18.0
+1.19.0
 
 ## Licence
 
