@@ -32,7 +32,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Twelve colour themes (Night, Light, Atlas, Ocean, Sunset, Terminal, Autumn, High contrast, Rosé, Neon, Golden, Meadow) with preview
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
   - Map style: flat (default), relief, political, dot grid, waterlines or satellite
-  - Choice of 101 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
+  - Choice of 110 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
   - Sun, moon, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
   - Temperature unit: °C (default) or °F
@@ -171,7 +171,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.21.0
+1.22.0
 
 ## Licence
 
