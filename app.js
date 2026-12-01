@@ -1323,8 +1323,16 @@ function drawMoon(x, y, r, moon) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
 }
 
-// Planet als farbige Scheibe mit Rand, Saturn zusätzlich mit Ring.
+// Planet als farbige Scheibe mit Rand und Schimmer (unterscheidet ihn von Städte-Punkten),
+// Saturn zusätzlich mit Ring.
 function drawPlanet(x, y, p) {
+  const glowR = p.r * 3;
+  const g = ctx.createRadialGradient(x, y, p.r * 0.5, x, y, glowR);
+  g.addColorStop(0, rgba(p.color, 0.6));
+  g.addColorStop(1, rgba(p.color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, glowR, 0, Math.PI * 2); ctx.fill();
+
   ctx.fillStyle = p.color;
   ctx.strokeStyle = COLORS.dotStroke;
   ctx.lineWidth = 1;
