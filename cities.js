@@ -181,7 +181,7 @@ const DEFAULT_IDS = [
 ];
 
 const DEFAULT_SETTINGS = {
-  selected: DEFAULT_IDS, custom: [], showWeather: false, showSun: true, showMoon: true, showFlags: false,
+  selected: DEFAULT_IDS, custom: [], showWeather: false, showSun: true, showMoon: true, showPlanets: false, showFlags: false,
   centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
@@ -238,6 +238,7 @@ async function loadSettings() {
     showWeather: s.showWeather === true,
     showSun: s.showSun !== false,
     showMoon: s.showMoon !== false,
+    showPlanets: s.showPlanets === true,
     showFlags: s.showFlags === true,
     centerNoon: s.centerNoon === true,
     showIss: s.showIss === true,
@@ -268,6 +269,7 @@ async function saveSettings(settings) {
     showWeather: !!settings.showWeather,
     showSun: settings.showSun !== false,
     showMoon: settings.showMoon !== false,
+    showPlanets: !!settings.showPlanets,
     showFlags: !!settings.showFlags,
     centerNoon: !!settings.centerNoon,
     showIss: !!settings.showIss,

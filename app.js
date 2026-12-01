@@ -10,6 +10,7 @@ let CITIES = resolveCities(DEFAULT_SETTINGS);
 let SHOW_WEATHER = DEFAULT_SETTINGS.showWeather;
 let SHOW_SUN = DEFAULT_SETTINGS.showSun;
 let SHOW_MOON = DEFAULT_SETTINGS.showMoon;
+let SHOW_PLANETS = DEFAULT_SETTINGS.showPlanets;
 let SHOW_FLAGS = DEFAULT_SETTINGS.showFlags;
 let CENTER_NOON = DEFAULT_SETTINGS.centerNoon;
 // Sichtbarkeit je Raumstation/Teleskop (satellites.js), z. B. SHOW_SAT.iss.
@@ -1322,6 +1323,27 @@ function drawMoon(x, y, r, moon) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
 }
 
+// Planet als farbige Scheibe mit Rand und Schimmer (unterscheidet ihn von Städte-Punkten),
+// Saturn zusätzlich mit Ring.
+function drawPlanet(x, y, p) {
+  const glowR = p.r * 3;
+  const g = ctx.createRadialGradient(x, y, p.r * 0.5, x, y, glowR);
+  g.addColorStop(0, rgba(p.color, 0.6));
+  g.addColorStop(1, rgba(p.color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, glowR, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = p.color;
+  ctx.strokeStyle = COLORS.dotStroke;
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (p.ring) {
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(x, y, p.r * 2, p.r * 0.6, -0.35, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
 const NIGHT_W = 720;
 const NIGHT_H = Math.round(NIGHT_W * LAT_RANGE / 360);
 const nightLayer = document.createElement('canvas');
@@ -1407,7 +1429,7 @@ function renderLayers(now) {
 
   renderQuakes(now);
 
-  // ----- obere Ebene: Mond, Sonne, Städte, Raumstationen -----
+  // ----- obere Ebene: Mond, Planeten, Sonne, Städte, Raumstationen -----
   ctx = overLayer.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, overLayer.width, overLayer.height);
@@ -1423,6 +1445,23 @@ function renderLayers(now) {
         x: mx, y: my, r: 11,
         title: tr('moon.title'),
         lines: [tr('moon.lit', { phase: moonPhaseName(moon), p: Math.round(moon.illum * 100) })],
+      });
+    }
+  }
+
+  // Planeten (planets.js)
+  if (SHOW_PLANETS) {
+    for (const p of planetPositions(now)) {
+      if (p.lat > LAT_MAX || p.lat < LAT_MIN) continue;
+      const px = projX(p.lon), py = projY(p.lat);
+      drawPlanet(px, py, p);
+      hoverTargets.push({
+        x: px, y: py, r: Math.max(8, p.r + 4),
+        title: tr('planet.' + p.id),
+        lines: [
+          tr('planet.zenith', { coords: formatLatLon(p.lat, p.lon, 1) }),
+          tr('planet.dist', formatPlanetDistance(p.distAu)),
+        ],
       });
     }
   }
@@ -1485,6 +1524,7 @@ canvas.addEventListener('mouseleave', () => { mouse = null; updateTooltip(); });
 function updateLegend() {
   document.getElementById('legendSun').hidden = !SHOW_SUN;
   document.getElementById('legendMoon').hidden = !SHOW_MOON;
+  document.getElementById('legendPlanets').hidden = !SHOW_PLANETS;
   for (const sat of SATELLITES) {
     const id = 'legend' + sat.id[0].toUpperCase() + sat.id.slice(1);
     document.getElementById(id).hidden = !(SHOW_SAT[sat.id] && sats[sat.id].el);
@@ -1742,6 +1782,7 @@ function tick() {
   SHOW_WEATHER = settings.showWeather;
   SHOW_SUN = settings.showSun;
   SHOW_MOON = settings.showMoon;
+  SHOW_PLANETS = settings.showPlanets;
   SHOW_FLAGS = settings.showFlags;
   CENTER_NOON = settings.centerNoon;
   SHOW_SAT = satVisibility(settings);
@@ -1774,6 +1815,7 @@ function tick() {
     SHOW_WEATHER = s.showWeather;
     SHOW_SUN = s.showSun;
     SHOW_MOON = s.showMoon;
+    SHOW_PLANETS = s.showPlanets;
     SHOW_FLAGS = s.showFlags;
     CENTER_NOON = s.centerNoon;
     SHOW_SAT = satVisibility(s);
