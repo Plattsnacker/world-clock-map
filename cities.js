@@ -186,7 +186,7 @@ const DEFAULT_SETTINGS = {
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
   showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
-  nightShade: 100,
+  nightShade: 100, mapView: { lon: 0, lat: 12, lonSpan: 360, latSpan: 144 },
 };
 
 // Wählbare Mindeststärken für die Erdbebenanzeige (Momenten-Magnitude).
@@ -208,6 +208,57 @@ const validNightShade = v => (Number.isFinite(v)
   : DEFAULT_SETTINGS.nightShade);
 // Tatsächliche Deckkraft der Nacht: Theme-Wert skaliert, gedeckelt wie im Theme-Editor (max. 0,95).
 const shadedNightAlpha = (themeAlpha, shade) => Math.min(0.95, Math.max(0, themeAlpha * shade / 100));
+
+// ---------- Kartenausschnitt ----------
+
+// Sichtbarer Breitenbereich der Karte (Antarktis wird abgeschnitten).
+const LAT_MAX = 84;
+const LAT_MIN = -60;
+const LAT_RANGE = LAT_MAX - LAT_MIN;
+
+// Ausschnitt als Mitte (lon, lat) und Ausdehnung in Grad; die ganze Welt ist 360° × 144°.
+// Kleiner als MAP_VIEW_MIN_* wird er nicht, weil die Länderumrisse dafür zu grob sind.
+const WORLD_VIEW = { lon: 0, lat: (LAT_MAX + LAT_MIN) / 2, lonSpan: 360, latSpan: LAT_RANGE };
+const MAP_VIEW_MIN_LON = 20, MAP_VIEW_MIN_LAT = 10;
+const wrapLon = lon => ((lon + 180) % 360 + 360) % 360 - 180;
+const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const roundTenth = v => Math.round(v * 10) / 10;
+
+function validMapView(v) {
+  if (!v || typeof v !== 'object') return { ...WORLD_VIEW };
+  const num = (x, d) => (x !== null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : d);
+  const lonSpan = roundTenth(clampNum(num(v.lonSpan, 360), MAP_VIEW_MIN_LON, 360));
+  const latSpan = roundTenth(clampNum(num(v.latSpan, LAT_RANGE), MAP_VIEW_MIN_LAT, LAT_RANGE));
+  return {
+    lon: lonSpan >= 360 ? 0 : roundTenth(wrapLon(num(v.lon, 0))),
+    lat: roundTenth(clampNum(num(v.lat, WORLD_VIEW.lat), LAT_MIN + latSpan / 2, LAT_MAX - latSpan / 2)),
+    lonSpan,
+    latSpan,
+  };
+}
+const isWorldView = v => v.lonSpan >= 360 && v.latSpan >= LAT_RANGE;
+const sameMapView = (a, b) => ['lon', 'lat', 'lonSpan', 'latSpan'].every(k => Math.abs(a[k] - b[k]) < 0.05);
+
+// Vorgaben für den Ausschnitt als Grenzen [West, Ost, Nord, Süd]; Ost darf über 180° hinausgehen.
+const MAP_VIEW_PRESETS = [
+  ['world', null],
+  ['eu', [-25, 45, 72, 34]],
+  ['na', [-170, -50, 75, 10]],
+  ['sa', [-120, -30, 33, -57]],
+  ['af', [-26, 60, 38, -36]],
+  ['me', [24, 64, 43, 12]],
+  ['as', [25, 150, 78, -12]],
+  ['oc', [95, 185, 10, -50]],
+  ['atlantic', [-100, 25, 72, -58]],
+  ['pacific', [120, 290, 60, -58]],
+].map(([id, b]) => ({
+  id,
+  view: b
+    ? validMapView({ lon: (b[0] + b[1]) / 2, lat: (b[2] + b[3]) / 2, lonSpan: b[1] - b[0], latSpan: b[2] - b[3] })
+    : { ...WORLD_VIEW },
+}));
+// Kontinente heißen wie die Städte-Regionen (region.*), die übrigen Vorgaben view.*.
+const mapViewPresetName = id => tr((REGIONS.includes(id) ? 'region.' : 'view.') + id);
 
 // ---------- Einheiten ----------
 
@@ -268,6 +319,7 @@ async function loadSettings() {
     volcanoMinVei: validVolcanoVei(Number(s.volcanoMinVei)),
     mapStyle: validMapStyle(s.mapStyle),
     nightShade: validNightShade(Number(s.nightShade)),
+    mapView: validMapView(s.mapView),
     lang: validLang(s.lang),
   };
 }
@@ -300,6 +352,7 @@ async function saveSettings(settings) {
     volcanoMinVei: validVolcanoVei(Number(settings.volcanoMinVei)),
     mapStyle: validMapStyle(settings.mapStyle),
     nightShade: validNightShade(Number(settings.nightShade)),
+    mapView: validMapView(settings.mapView),
     lang: validLang(settings.lang),
   };
   if (hasChromeStorage) await chrome.storage.sync.set(data);
