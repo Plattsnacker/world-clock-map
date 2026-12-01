@@ -14,6 +14,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 - **Mittag in der Mitte (optional)**: Statt die Tag/Nacht-Grenze über die Karte wandern zu lassen, verschiebt sich die Karte selbst. Der Ort, an dem gerade 12 Uhr mittags ist (Sonnenhöchststand), steht dann immer in der Mitte. Städte, Sonne, Mond, Raumstationen, Erdbeben, Vulkane, Polarlichter und die Zeitzonenleiste wandern mit, am Rand läuft die Karte nahtlos weiter.
 - **Sonne im Zenit (optional)**: Markiert den Punkt, an dem die Sonne gerade senkrecht steht (inklusive Zeitgleichung). Beim Überfahren mit der Maus erscheint ein Tooltip.
 - **Mond mit Mondphase (optional)**: Markiert den Punkt, an dem der Mond gerade im Zenit steht. Die Scheibe zeigt die aktuelle Phase, so wie sie von der Nordhalbkugel aus zu sehen ist (zunehmend = rechts hell). Beim Überfahren mit der Maus zeigt ein Tooltip den Namen der Phase (z. B. „Zunehmender Mond“) und den beleuchteten Anteil in Prozent.
+- **Planeten (optional)**: Markiert für Merkur, Venus, Mars, Jupiter, Saturn, Uranus, Neptun und Pluto den Punkt, an dem der Planet gerade im Zenit steht – jeder Planet als kleine Scheibe in seiner typischen Farbe, Saturn mit Ring. Die Positionen werden lokal aus den Bahnelementen der JPL berechnet, ohne Netzwerkzugriff. Beim Überfahren mit der Maus zeigt ein Tooltip den Namen, die Koordinaten des Zenitpunkts und die aktuelle Entfernung zur Erde (in Mio. km und AE).
 - **Raumstationen und Teleskope (optional)**: Zeigt die aktuelle Position der Internationalen Raumstation (ISS), der chinesischen Raumstation Tiangong und des Hubble-Weltraumteleskops, jeweils einzeln zuschaltbar. Jedes Objekt hat ein eigenes kleines Symbol und eine eigene Farbe (ISS in Theme-Farben, Tiangong rosé, Hubble violett), dazu seine Bahnspur: einen halben Umlauf zurück (blass) und einen Umlauf voraus (gestrichelt). Die Bahnspur lässt sich je Objekt ausblenden. Die Position wird alle 10 Sekunden aktualisiert. Beim Überfahren mit der Maus zeigt ein Tooltip Name, Koordinaten und Bahnhöhe.
 - **Erdbeben (optional)**: Markiert die Erdbeben der letzten 24 Stunden als rote Kreise, deren Größe mit der Stärke wächst. Die Kreise „atmen“ langsam, und von jedem läuft in Abständen von knapp 4 Sekunden eine blasse Welle nach außen, bei Beben der letzten Stunde zwei. Ältere Beben werden blasser. Bei der Systemeinstellung „Bewegung reduzieren“ bleiben die Markierungen statisch. Die Mindeststärke ist einstellbar (ab 2,5 bis ab 6,0, Standard ab 4,5). Beim Überfahren mit der Maus zeigt ein Tooltip Stärke, Region, Zeitpunkt, Koordinaten und Herdtiefe. Daten vom USGS, alle 10 Minuten aktualisiert.
 - **Vulkanausbrüche (optional)**: Markiert die derzeit andauernden Vulkanausbrüche mit einem dunklen Vulkankegel, aus dessen Krater ein sanft pulsierender Glutschein leuchtet (bei „Bewegung reduzieren“ steht er still). Je höher der Vulkanexplosivitätsindex (VEI) des Ausbruchs, desto größer das Symbol. Die Mindeststärke ist einstellbar (alle oder ab VEI 1 bis ab VEI 4, Standard alle). Beim Überfahren mit der Maus zeigt ein Tooltip Name, Beginn des Ausbruchs, den bisher höchsten VEI und die Koordinaten. Erdbeben und Vulkane stehen auf der Einstellungsseite in einem gemeinsamen Block, lassen sich aber getrennt schalten. Daten vom [Global Volcanism Program](https://volcano.si.edu/) der Smithsonian Institution, alle 6 Stunden aktualisiert.
@@ -33,7 +34,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
   - Eigenes Theme: alle Karten- und Oberflächenfarben sowie die Nachtintensität frei einstellbar
   - Kartenstil: flach (Standard), Relief, politisch, Punktraster, Wasserlinien oder Satellit
   - Auswahl aus 110 Städten, gruppiert nach Regionen (Nordamerika, Mittel- & Südamerika, Europa, Afrika, Asien, Ozeanien)
-  - Sonne, Mond, ISS, Tiangong, Hubble, Erdbeben und Vulkanausbrüche (jeweils mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit und Wetteranzeige einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
+  - Sonne, Mond, Planeten, ISS, Tiangong, Hubble, Erdbeben und Vulkanausbrüche (jeweils mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit und Wetteranzeige einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
   - Uhrzeitformat: 24 Stunden (Standard) oder 12 Stunden mit AM/PM; gilt für Kopfzeile, Städte, Zeitzonenleiste und Sonnenzeiten
   - Temperatureinheit: °C (Standard) oder °F
   - Sprache: Deutsch (Standard), Dänisch, Englisch, Französisch, Italienisch, Kroatisch, Niederländisch, Plattdeutsch, Schwedisch oder Spanisch; gilt für alle Texte auf Karte und Einstellungsseite, offene Tabs wechseln sofort. Ortsnamen stehen unabhängig davon in der jeweiligen Landessprache (z. B. „Lisboa“, „København“, „Ciudad de México“), bei nicht-lateinischer Schrift auf Englisch (z. B. „Tokyo“, „Moscow“, „Cairo“). Ländernamen, Datum und Wochentage folgen der gewählten Sprache (bei Plattdeutsch stehen Ländernamen auf Hochdeutsch).
@@ -79,7 +80,7 @@ Die Add-on-ID `weltzeit-karte@plattsnacker` ist im Manifest fest eingetragen. Oh
 - **Städte auswählen**: Auf das Zahnrad oben rechts im neuen Tab klicken, oder auf `chrome://extensions` → Weltzeit-Karte → **Details** → **Erweiterungsoptionen**.
 - **Eigene Stadt hinzufügen**: Auf der Einstellungsseite unter „Eigene Städte“ Name, Zeitzone, Breiten- und Längengrad eintragen. Für die Zeitzone gibt es Vorschläge zum Auswählen. Koordinaten findest du z. B. per Rechtsklick in Google Maps.
 - **Farbschema wählen**: Auf der Einstellungsseite unter „Farbschema“ ein Theme anklicken. Mit „Eigenes Theme“ öffnet sich ein Editor. Er startet mit den Farben des zuletzt gewählten Themes. Über „Farben übernehmen von“ kannst du jederzeit ein fertiges Theme als Ausgangspunkt laden.
-- **Sonne und Mond ein- oder ausblenden**: Auf der Einstellungsseite unter „Anzeige“ die Häkchen bei „Sonne anzeigen“ bzw. „Mond anzeigen“ setzen oder entfernen. Die Tag/Nacht-Grenze bleibt immer sichtbar.
+- **Sonne, Mond und Planeten ein- oder ausblenden**: Auf der Einstellungsseite unter „Anzeige“ die Häkchen bei „Sonne anzeigen“, „Mond anzeigen“ bzw. „Planeten anzeigen“ setzen oder entfernen (die Planeten werden gemeinsam ein- und ausgeblendet). Die Tag/Nacht-Grenze bleibt immer sichtbar.
 - **ISS, Tiangong und Hubble anzeigen**: Auf der Einstellungsseite unter „Anzeige“ im Block „Raumstationen und Teleskope“ die Häkchen bei „ISS anzeigen“, „Tiangong anzeigen“ bzw. „Hubble anzeigen“ setzen. Mit dem Häkchen „Umlaufbahn anzeigen“ rechts daneben lässt sich die Bahnspur des jeweiligen Objekts ausblenden; nur das Symbol bleibt dann stehen. Die Bahndaten werden beim Öffnen eines Tabs geladen und alle 6 Stunden erneuert. Ohne Internetverbindung werden zwischengespeicherte Bahndaten bis zu einer Woche weiterverwendet, danach wird das Objekt ausgeblendet.
 - **Landesflaggen anzeigen**: Auf der Einstellungsseite unter „Anzeige“ das Häkchen bei „Landesflaggen anzeigen“ setzen. Die Flaggen sind lokal in der Erweiterung enthalten, es wird nichts nachgeladen.
 - **Wetter anzeigen**: Auf der Einstellungsseite unter „Anzeige“ das Häkchen bei „Aktuelles Wetter anzeigen“ setzen. Die Wetterdaten werden beim Öffnen eines Tabs geladen und alle 15 Minuten aktualisiert. Ohne Internetverbindung erscheinen die Labels einfach ohne Wetter.
@@ -121,6 +122,7 @@ weltkarte/
 ├── i18n.js                    Übersetzungen (da, de, en, es, fr, hr, it, nds, nl, sv) und Hilfsfunktionen für die Sprachumschaltung
 ├── cities.js                  Gemeinsam genutzt: Städtekatalog, Standardauswahl, Speicherzugriff, Flaggen-Hilfen
 ├── weather.js                 Wetterdaten von Open-Meteo laden und cachen, Wettersymbole zeichnen
+├── planets.js                 Planetenpositionen (Merkur bis Pluto) aus JPL-Bahnelementen berechnen
 ├── satellites.js              Bahnelemente von ISS, Tiangong und Hubble von CelesTrak laden und cachen, Position und Bahnspur berechnen
 ├── storms.js                  Tropische Wirbelstürme von GDACS laden, auf Zugbahn, Vorhersage und Unsicherheitskegel reduzieren und cachen
 ├── volcanoes.js               Andauernde Vulkanausbrüche vom Global Volcanism Program laden und cachen
@@ -171,7 +173,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.22.0
+1.23.0
 
 ## Lizenz
 

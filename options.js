@@ -439,7 +439,7 @@ function renderEditor() {
     }
   };
 
-  for (const key of ['showSun', 'showMoon', 'showFlags', 'showWeather', 'centerNoon', 'showIss', 'showTiangong', 'showHubble',
+  for (const key of ['showSun', 'showMoon', 'showPlanets', 'showFlags', 'showWeather', 'centerNoon', 'showIss', 'showTiangong', 'showHubble',
     'showIssTrack', 'showTiangongTrack', 'showHubbleTrack', 'showQuakes', 'showAurora', 'showStorms', 'showGrid', 'showWorkHours']) {
     const cb = document.getElementById(key);
     cb.checked = settings[key];

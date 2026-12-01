@@ -14,6 +14,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Noon in the centre (optional)**: Instead of letting the day/night boundary move across the map, the map itself moves. The place where it is currently 12 noon (sun at its highest) then always stays in the centre. Cities, sun, moon, space stations, earthquakes, volcanoes, aurora and the time zone bar move along, and the map wraps seamlessly at the edges.
 - **Sun at zenith (optional)**: Marks the point where the sun is currently directly overhead (including the equation of time). Hovering shows a tooltip.
 - **Moon with moon phase (optional)**: Marks the point where the moon is currently at its zenith. The disc shows the current phase as seen from the northern hemisphere (waxing = lit on the right). Hovering shows a tooltip with the name of the phase (e.g. "Waxing gibbous") and the illuminated fraction in percent.
+- **Planets (optional)**: Marks the point where Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune and Pluto are currently at their zenith – each planet as a small disc in its typical colour, Saturn with a ring. The positions are computed locally from JPL orbital elements, without network access. Hovering shows a tooltip with the name, the coordinates of the zenith point and the current distance from Earth (in million km and AU).
 - **Space stations and telescopes (optional)**: Shows the current position of the International Space Station (ISS), the Chinese space station Tiangong and the Hubble Space Telescope, each switchable individually. Each object has its own small icon and colour (ISS in theme colours, Tiangong rose, Hubble violet), along with its ground track: half an orbit back (faint) and one orbit ahead (dashed). The ground track can be hidden per object. The position is updated every 10 seconds. Hovering shows a tooltip with name, coordinates and orbital altitude.
 - **Earthquakes (optional)**: Marks the earthquakes of the last 24 hours as red circles whose size grows with magnitude. The circles slowly "breathe", and every 4 seconds or so a faint wave runs outwards from each of them, two for quakes from the last hour. Older quakes fade. With the system setting "Reduce motion", the markers stay static. The minimum magnitude is adjustable (from 2.5 up to 6.0, default 4.5). Hovering shows a tooltip with magnitude, region, time, coordinates and focal depth. Data from the USGS, updated every 10 minutes.
 - **Volcanic eruptions (optional)**: Marks the currently ongoing volcanic eruptions with a dark volcano cone whose crater gives off a gently pulsing glow (it stays still with “reduce motion” enabled). The higher the Volcanic Explosivity Index (VEI) of the eruption, the larger the symbol. The minimum strength is adjustable (all, or from VEI 1 up to VEI 4, default all). Hovering shows a tooltip with name, start of the eruption, the highest VEI so far and the coordinates. Earthquakes and volcanoes share one block on the settings page but can be switched separately. Data from the Smithsonian Institution's [Global Volcanism Program](https://volcano.si.edu/), updated every 6 hours.
@@ -33,7 +34,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
   - Map style: flat (default), relief, political, dot grid, waterlines or satellite
   - Choice of 110 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
-  - Sun, moon, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
+  - Sun, moon, planets, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
   - Temperature unit: °C (default) or °F
   - Language: German (default), Croatian, Danish, Dutch, English, French, Italian, Low German, Spanish or Swedish; applies to all texts on the map and the settings page, and open tabs switch immediately. Place names are always shown in the local language (e.g. "Lisboa", "København", "Ciudad de México"), or in English for non-Latin scripts (e.g. "Tokyo", "Moscow", "Cairo"). Country names, dates and weekdays follow the selected language (with Low German, country names are in standard German).
@@ -79,7 +80,7 @@ The add-on ID `weltzeit-karte@plattsnacker` is fixed in the manifest. Without a 
 - **Select cities**: Click the gear icon in the top right of the new tab, or go to `chrome://extensions` → Weltzeit-Karte → **Details** → **Extension options**.
 - **Add a custom city**: On the settings page, under "Custom cities", enter the name, time zone, latitude and longitude. Suggestions are offered for the time zone. You can find coordinates e.g. by right-clicking in Google Maps.
 - **Choose a colour scheme**: On the settings page, under "Colour scheme", click a theme. "Custom theme" opens an editor. It starts with the colours of the most recently selected theme. With "Copy colours from" you can load a ready-made theme as a starting point at any time.
-- **Show or hide the sun and moon**: On the settings page, under "Display", tick or untick "Show sun" or "Show moon". The day/night boundary always stays visible.
+- **Show or hide the sun, moon and planets**: On the settings page, under "Display", tick or untick "Show sun", "Show moon" or "Show planets" (the planets are shown or hidden together). The day/night boundary always stays visible.
 - **Show ISS, Tiangong and Hubble**: On the settings page, under "Display", in the "Space stations and telescopes" block, tick "Show ISS", "Show Tiangong" or "Show Hubble". The "Show orbit track" checkbox to the right of each one hides that object's ground track, leaving only the icon. The orbital data is loaded when a tab is opened and renewed every 6 hours. Without an internet connection, cached orbital data is used for up to a week; after that the object is hidden.
 - **Show country flags**: On the settings page, under "Display", tick "Show country flags". The flags are included locally in the extension; nothing is downloaded.
 - **Show the weather**: On the settings page, under "Display", tick "Show current weather". The weather data is loaded when a tab is opened and updated every 15 minutes. Without an internet connection, the labels simply appear without weather.
@@ -121,6 +122,7 @@ weltkarte/
 ├── i18n.js                    Translations (da, de, en, es, fr, hr, it, nds, nl, sv) and helper functions for switching languages
 ├── cities.js                  Shared: city catalogue, default selection, storage access, flag helpers
 ├── weather.js                 Load and cache weather data from Open-Meteo, draw weather icons
+├── planets.js                 Compute planet positions (Mercury to Pluto) from JPL orbital elements
 ├── satellites.js              Load and cache orbital elements of ISS, Tiangong and Hubble from CelesTrak, compute position and ground track
 ├── storms.js                  Load tropical cyclones from GDACS, reduce them to track, forecast and cone of uncertainty, and cache them
 ├── volcanoes.js               Load and cache ongoing volcanic eruptions from the Global Volcanism Program
@@ -171,7 +173,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.22.0
+1.23.0
 
 ## Licence
 
