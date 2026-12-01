@@ -12,6 +12,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Map style**: Flat (default), **relief** showing mountains, plateaus and ocean depths as shaded relief, **political** (each country in its own shade of the land colour, neighbours always different), **dot grid** (land made of evenly spaced dots) **waterlines** (contour lines along the coasts as on old atlases) or **satellite** (NASA "Blue Marble" satellite image). The relief comes from the gray shaded relief by [Natural Earth](https://www.naturalearthdata.com/). All styles except "satellite" are drawn in the colours of the active theme; with the satellite image, the theme only determines the night shade, markers and interface.
 - **Day/night boundary**: The night side is darkened, with a soft twilight down to 12° below the horizon. The strength can be adjusted with a slider in the settings.
 - **Noon in the centre (optional)**: Instead of letting the day/night boundary move across the map, the map itself moves. The place where it is currently 12 noon (sun at its highest) then always stays in the centre. Cities, sun, moon, space stations, earthquakes, volcanoes, aurora and the time zone bar move along, and the map wraps seamlessly at the edges.
+- **Map section (optional)**: Instead of the whole Earth, a section can be shown, e.g. Europe, North America, the Atlantic or the Pacific, or a frame dragged freely on a mini world map (also across the date line). Only the map is zoomed; cities, sun, moon, symbols, labels and lines keep their size. The section is adapted to the window shape and widened if necessary so the new tab is filled.
 - **Sun at zenith (optional)**: Marks the point where the sun is currently directly overhead (including the equation of time). Hovering shows a tooltip.
 - **Moon with moon phase (optional)**: Marks the point where the moon is currently at its zenith. The disc shows the current phase as seen from the northern hemisphere (waxing = lit on the right). Hovering shows a tooltip with the name of the phase (e.g. "Waxing gibbous") and the illuminated fraction in percent.
 - **Planets (optional)**: Marks the point where Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune and Pluto are currently at their zenith – each planet as a small disc in its typical colour, Saturn with a ring. The positions are computed locally from JPL orbital elements, without network access. Hovering shows a tooltip with the name, the coordinates of the zenith point and the current distance from Earth (in million km and AU).
@@ -34,6 +35,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
   - Map style: flat (default), relief, political, dot grid, waterlines or satellite
   - Night darkness: slider from 0 % (no darkening) to 200 % of the theme's night intensity, with a mini preview in the current theme; 100 % (default) matches the previous look, double-click resets the slider
+  - Map section: presets (whole world, continents, Middle East, Atlantic, Pacific) or a custom frame on a mini world map – drag it out, move it, zoom with the mouse wheel or plus/minus, move with the arrow keys; "Noon in the centre" only applies at full map width
   - Choice of 110 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
   - Sun, moon, planets, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
@@ -175,7 +177,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.24.0
+1.25.0
 
 ## Licence
 

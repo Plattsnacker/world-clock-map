@@ -12,6 +12,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 - **Kartenstil**: Wahlweise flach (Standard), als **Relief** mit Gebirgen, Hochebenen und Meerestiefen als Schummerung, **politisch** (jedes Land in einer eigenen Abstufung der Landfarbe, Nachbarländer immer verschieden), als **Punktraster** (Land aus gleichmäßig verteilten Punkten) mit **Wasserlinien** (Konturlinien entlang der Küsten wie auf alten Atlanten) oder als **Satellit** (Satellitenbild „Blue Marble“ der NASA). Das Relief stammt aus dem Graurelief von [Natural Earth](https://www.naturalearthdata.com/). Alle Stile außer „Satellit“ werden in den Farben des aktiven Themes gezeichnet; beim Satellitenbild bestimmt das Theme nur noch Nachtschatten, Markierungen und Oberfläche.
 - **Tag/Nacht-Grenze**: Die Nachtseite wird abgedunkelt, mit weicher Dämmerung bis 12° unter dem Horizont. Wie stark, lässt sich in den Einstellungen per Schieberegler wählen.
 - **Mittag in der Mitte (optional)**: Statt die Tag/Nacht-Grenze über die Karte wandern zu lassen, verschiebt sich die Karte selbst. Der Ort, an dem gerade 12 Uhr mittags ist (Sonnenhöchststand), steht dann immer in der Mitte. Städte, Sonne, Mond, Raumstationen, Erdbeben, Vulkane, Polarlichter und die Zeitzonenleiste wandern mit, am Rand läuft die Karte nahtlos weiter.
+- **Kartenausschnitt (optional)**: Statt der ganzen Erde lässt sich ein Ausschnitt anzeigen, z. B. Europa, Nordamerika, Atlantik oder Pazifik, oder ein frei auf einer Mini-Weltkarte aufgezogener Rahmen (auch über die Datumsgrenze hinweg). Nur die Karte wird gezoomt; Städte, Sonne, Mond, Symbole, Beschriftungen und Linien behalten ihre Größe. Der Ausschnitt wird an das Fensterformat angepasst und dabei bei Bedarf erweitert, damit der neue Tab ausgefüllt ist.
 - **Sonne im Zenit (optional)**: Markiert den Punkt, an dem die Sonne gerade senkrecht steht (inklusive Zeitgleichung). Beim Überfahren mit der Maus erscheint ein Tooltip.
 - **Mond mit Mondphase (optional)**: Markiert den Punkt, an dem der Mond gerade im Zenit steht. Die Scheibe zeigt die aktuelle Phase, so wie sie von der Nordhalbkugel aus zu sehen ist (zunehmend = rechts hell). Beim Überfahren mit der Maus zeigt ein Tooltip den Namen der Phase (z. B. „Zunehmender Mond“) und den beleuchteten Anteil in Prozent.
 - **Planeten (optional)**: Markiert für Merkur, Venus, Mars, Jupiter, Saturn, Uranus, Neptun und Pluto den Punkt, an dem der Planet gerade im Zenit steht – jeder Planet als kleine Scheibe in seiner typischen Farbe, Saturn mit Ring. Die Positionen werden lokal aus den Bahnelementen der JPL berechnet, ohne Netzwerkzugriff. Beim Überfahren mit der Maus zeigt ein Tooltip den Namen, die Koordinaten des Zenitpunkts und die aktuelle Entfernung zur Erde (in Mio. km und AE).
@@ -34,6 +35,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
   - Eigenes Theme: alle Karten- und Oberflächenfarben sowie die Nachtintensität frei einstellbar
   - Kartenstil: flach (Standard), Relief, politisch, Punktraster, Wasserlinien oder Satellit
   - Abdunklung der Nacht: Schieberegler von 0 % (keine Abdunklung) bis 200 % der Nachtintensität des Themes, mit Mini-Vorschau im aktuellen Theme; 100 % (Standard) entspricht der bisherigen Darstellung, Doppelklick setzt den Regler zurück
+  - Kartenausschnitt: Vorgaben (ganze Welt, Kontinente, Naher Osten, Atlantik, Pazifik) oder eigener Rahmen auf einer Mini-Weltkarte – aufziehen, verschieben, mit dem Mausrad bzw. Plus/Minus zoomen, mit Pfeiltasten verschieben; „Mittag in der Mitte“ wirkt nur bei voller Kartenbreite
   - Auswahl aus 110 Städten, gruppiert nach Regionen (Nordamerika, Mittel- & Südamerika, Europa, Afrika, Asien, Ozeanien)
   - Sonne, Mond, Planeten, ISS, Tiangong, Hubble, Erdbeben und Vulkanausbrüche (jeweils mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit und Wetteranzeige einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
   - Uhrzeitformat: 24 Stunden (Standard) oder 12 Stunden mit AM/PM; gilt für Kopfzeile, Städte, Zeitzonenleiste und Sonnenzeiten
@@ -175,7 +177,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.24.0
+1.25.0
 
 ## Lizenz
 

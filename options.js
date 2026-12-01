@@ -427,6 +427,177 @@ function initNightShade() {
   renderNightShadePreview();
 }
 
+// ---------- Kartenausschnitt ----------
+
+// Auf der Weltkarte (Satellitenbild, 84° N … 60° S) wird der Ausschnitt als Rahmen gezeigt.
+// Aufziehen erzeugt einen neuen Rahmen, Ziehen im Rahmen verschiebt ihn (über die
+// Datumsgrenze hinweg), das Mausrad vergrößert oder verkleinert ihn. Gespeichert wird erst
+// beim Loslassen bzw. entprellt, wegen des Schreiblimits von storage.sync.
+// Koordinaten im SVG: x = Länge + 180 (0 … 360), y = LAT_MAX − Breite (0 … 144).
+const mapViewRowEl = document.querySelector('.toggle.map-view');
+const mapViewPresetEl = document.getElementById('mapViewPreset');
+const mapViewPickerEl = document.getElementById('mapViewPicker');
+const mapViewDimEl = document.getElementById('mapViewDim');
+const mapViewFramesEl = document.getElementById('mapViewFrames');
+const mapViewInfoEl = document.getElementById('mapViewInfo');
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Rahmen eines Ausschnitts als Rechtecke [x, y, w, h], an den Kartenrändern umgebrochen.
+function mapViewRects(v) {
+  const x0 = v.lon - v.lonSpan / 2 + 180, y = LAT_MAX - (v.lat + v.latSpan / 2), out = [];
+  for (const off of [-360, 0, 360]) {
+    const a = Math.max(0, x0 + off), b = Math.min(360, x0 + off + v.lonSpan);
+    if (b - a > 0.01) out.push([a, y, b - a, v.latSpan]);
+  }
+  return out;
+}
+
+const formatLat = lat => `${formatNumber(Math.abs(lat))}° ${tr(lat >= 0 ? 'dir.n' : 'dir.s')}`;
+const formatLon = lon => `${formatNumber(Math.abs(lon))}° ${tr(lon >= 0 ? 'dir.e' : 'dir.w')}`;
+
+function renderMapView() {
+  const v = settings.mapView;
+  const rects = mapViewRects(v);
+  mapViewDimEl.setAttribute('d', 'M0 0H360V144H0Z'
+    + rects.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}Z`).join(''));
+  mapViewFramesEl.replaceChildren(...rects.map(([x, y, width, height]) => {
+    const r = document.createElementNS(SVG_NS, 'rect');
+    for (const [k, val] of Object.entries({ x, y, width, height })) r.setAttribute(k, val);
+    return r;
+  }));
+  const world = isWorldView(v);
+  mapViewRowEl.classList.toggle('world', world);
+  const preset = MAP_VIEW_PRESETS.find(p => sameMapView(p.view, v));
+  mapViewPresetEl.value = preset ? preset.id : 'custom';
+  mapViewPresetEl.querySelector('option[value="custom"]').hidden = !!preset;
+  const w = wrapLon(v.lon - v.lonSpan / 2), e = wrapLon(v.lon + v.lonSpan / 2);
+  mapViewInfoEl.textContent = world ? '' : `${formatLat(v.lat + v.latSpan / 2)} – ${formatLat(v.lat - v.latSpan / 2)}`
+    + (v.lonSpan >= 360 ? '' : ` · ${formatLon(w)} – ${formatLon(e)}`);
+  // „Mittag in der Mitte“ verschiebt die Karte nur, wenn sie die volle Breite zeigt.
+  const noonOff = v.lonSpan < 360;
+  document.getElementById('centerNoon').disabled = noonOff;
+  document.getElementById('centerNoonRow').classList.toggle('disabled', noonOff);
+}
+
+function setMapView(v, save = true) {
+  settings.mapView = validMapView(v);
+  renderMapView();
+  if (save) persist();
+}
+
+let mapViewSaveTimer;
+function setMapViewSoon(v) {
+  setMapView(v, false);
+  clearTimeout(mapViewSaveTimer);
+  mapViewSaveTimer = setTimeout(persist, 500);
+}
+
+// Länge/Breite unter dem Mauszeiger, auf die Karte begrenzt.
+function pickerPoint(e) {
+  const r = mapViewPickerEl.getBoundingClientRect();
+  const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  return { lon: fx * 360 - 180, lat: LAT_MAX - fy * LAT_RANGE, px: e.clientX, py: e.clientY };
+}
+
+const inMapView = (p, v) => !isWorldView(v)
+  && Math.abs(wrapLon(p.lon - v.lon)) <= v.lonSpan / 2 && Math.abs(p.lat - v.lat) <= v.latSpan / 2;
+
+// Ausschnitt um den Faktor f vergrößern (> 1) oder verkleinern, Mitte und Seitenverhältnis bleiben.
+function zoomMapView(f) {
+  const v = settings.mapView;
+  // Gleichmäßig skalieren, solange keine Seite an ihre Grenze stößt; danach ändert sich nur die andere.
+  const s = f > 1
+    ? Math.min(f, 360 / v.lonSpan, LAT_RANGE / v.latSpan)
+    : Math.max(f, MAP_VIEW_MIN_LON / v.lonSpan, MAP_VIEW_MIN_LAT / v.latSpan);
+  const k = Math.abs(s - 1) > 0.001 ? s : f;
+  setMapViewSoon({ ...v, lonSpan: v.lonSpan * k, latSpan: v.latSpan * k });
+}
+
+function initMapView() {
+  for (const p of MAP_VIEW_PRESETS) {
+    mapViewPresetEl.append(el('option', { value: p.id, textContent: mapViewPresetName(p.id) }));
+  }
+  mapViewPresetEl.append(el('option', { value: 'custom', textContent: tr('view.custom') }));
+  mapViewPresetEl.addEventListener('change', () => {
+    const p = MAP_VIEW_PRESETS.find(x => x.id === mapViewPresetEl.value);
+    if (p) setMapView(p.view);
+  });
+
+  let drag = null;
+  mapViewPickerEl.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const p = pickerPoint(e);
+    const v = settings.mapView;
+    drag = inMapView(p, v) ? { mode: 'move', start: p, view: { ...v } } : { mode: 'draw', start: p, moved: false };
+    mapViewPickerEl.setPointerCapture(e.pointerId);
+    mapViewPickerEl.classList.add('dragging');
+    mapViewPickerEl.focus();
+    e.preventDefault();
+  });
+  mapViewPickerEl.addEventListener('pointermove', e => {
+    const p = pickerPoint(e);
+    if (!drag) {
+      mapViewPickerEl.classList.toggle('over-frame', inMapView(p, settings.mapView));
+      return;
+    }
+    const { start } = drag;
+    if (drag.mode === 'move') {
+      setMapView({ ...drag.view, lon: drag.view.lon + p.lon - start.lon, lat: drag.view.lat + p.lat - start.lat }, false);
+    } else {
+      if (!drag.moved && Math.hypot(p.px - start.px, p.py - start.py) < 4) return;
+      drag.moved = true;
+      setMapView({
+        lon: (start.lon + p.lon) / 2,
+        lat: (start.lat + p.lat) / 2,
+        lonSpan: Math.abs(p.lon - start.lon),
+        latSpan: Math.abs(p.lat - start.lat),
+      }, false);
+    }
+  });
+  const endDrag = e => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    mapViewPickerEl.classList.remove('dragging');
+    if (e.type === 'pointercancel') return persist();
+    // Einfacher Klick außerhalb des Rahmens setzt die Mitte des Ausschnitts dorthin.
+    if (d.mode === 'draw' && !d.moved) {
+      const v = settings.mapView;
+      if (isWorldView(v)) return;
+      return setMapView({ ...v, lon: d.start.lon, lat: d.start.lat });
+    }
+    if (d.mode === 'move' && sameMapView(d.view, settings.mapView)) return;
+    persist();
+  };
+  mapViewPickerEl.addEventListener('pointerup', endDrag);
+  mapViewPickerEl.addEventListener('pointercancel', endDrag);
+  mapViewPickerEl.addEventListener('pointerleave', () => mapViewPickerEl.classList.remove('over-frame'));
+
+  mapViewPickerEl.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoomMapView(e.deltaY > 0 ? 1.15 : 1 / 1.15);
+  }, { passive: false });
+
+  // Tastatur: Pfeile verschieben um 5°, + und − zoomen.
+  mapViewPickerEl.addEventListener('keydown', e => {
+    const v = settings.mapView;
+    const moves = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] };
+    if (moves[e.key]) {
+      setMapViewSoon({ ...v, lon: v.lon + moves[e.key][0], lat: v.lat + moves[e.key][1] });
+    } else if (e.key === '+' || e.key === '=') {
+      zoomMapView(1 / 1.25);
+    } else if (e.key === '-') {
+      zoomMapView(1.25);
+    } else {
+      return;
+    }
+    e.preventDefault();
+  });
+
+  renderMapView();
+}
+
 // ---------- Start ----------
 
 (async function init() {
@@ -460,6 +631,7 @@ function initNightShade() {
   });
 
   initNightShade();
+  initMapView();
 
   const quakeMagEl = document.getElementById('quakeMinMag');
   const syncQuakeRow = () => {

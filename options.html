@@ -66,6 +66,20 @@
           <datalist id="nightShadeTicks"><option value="100"></option></datalist>
         </span>
       </div>
+      <div class="toggle choice map-view">
+        <span>
+          <span class="toggle-label" id="mapViewLabel" data-i18n="opt.mapView"></span>
+          <span class="toggle-hint" data-i18n="opt.mapViewHint"></span>
+        </span>
+        <select id="mapViewPreset" aria-labelledby="mapViewLabel"></select>
+        <div id="mapViewPicker" class="map-view-picker" tabindex="0" role="application" data-i18n-attr="aria-label:opt.mapViewPicker">
+          <svg viewBox="0 0 360 144" preserveAspectRatio="none" aria-hidden="true">
+            <path id="mapViewDim" class="mv-dim" fill-rule="evenodd"></path>
+            <g id="mapViewFrames" class="mv-frames"></g>
+          </svg>
+        </div>
+        <span id="mapViewInfo" class="map-view-info" aria-live="polite"></span>
+      </div>
       <label class="toggle">
         <input id="showSun" type="checkbox">
         <span>
@@ -185,7 +199,7 @@
           <span class="toggle-hint" data-i18n-html="opt.showStormsHint"></span>
         </span>
       </label>
-      <label class="toggle">
+      <label class="toggle" id="centerNoonRow">
         <input id="centerNoon" type="checkbox">
         <span>
           <span class="toggle-label" data-i18n="opt.centerNoon"></span>

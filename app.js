@@ -1,9 +1,6 @@
 'use strict';
 
-// Sichtbarer Breitenbereich der Karte (Antarktis wird abgeschnitten).
-const LAT_MAX = 84;
-const LAT_MIN = -60;
-const LAT_RANGE = LAT_MAX - LAT_MIN;
+// Sichtbarer Breitenbereich (LAT_MAX, LAT_MIN) und Kartenausschnitt stehen in cities.js.
 
 // Wird beim Start und bei Änderungen in den Einstellungen aus dem Speicher geladen (cities.js).
 let CITIES = resolveCities(DEFAULT_SETTINGS);
@@ -28,6 +25,7 @@ let SHOW_WORK = DEFAULT_SETTINGS.showWorkHours;
 let SHOW_STORMS = DEFAULT_SETTINGS.showStorms;
 let MAP_STYLE = DEFAULT_SETTINGS.mapStyle;
 let NIGHT_SHADE = DEFAULT_SETTINGS.nightShade;
+let MAP_VIEW = validMapView(DEFAULT_SETTINGS.mapView);   // gewählter Ausschnitt
 let weather = new Map();   // weatherKey(city) -> { temp, code, day } (weather.js)
 let weatherLoadedAt = 0;
 
@@ -147,13 +145,13 @@ function refreshSats(onlyMissing = false) {
   }
 }
 
-// Bahnspur als Linie; an der Kartenkante (Sprung um mehr als die halbe Breite) wird sie unterbrochen.
+// Bahnspur als Linie; am Umbruch der Längen (Sprung um mehr als 180°) wird sie unterbrochen.
 function strokeTrack(pts) {
   ctx.beginPath();
   let prevX = null;
   for (const [lon, lat] of pts) {
     const x = projX(lon), y = projY(lat);
-    if (prevX === null || Math.abs(x - prevX) > cssW / 2) ctx.moveTo(x, y);
+    if (prevX === null || Math.abs(x - prevX) > worldW() / 2) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
     prevX = x;
   }
@@ -294,6 +292,7 @@ function renderQuakes(now) {
 
   for (const q of visible) {
     const x = projX(q.lon), y = projY(q.lat), r = quakeRadius(q.mag);
+    if (!onMap(x, y, r + 30)) continue;   // außerhalb des Ausschnitts: auch nicht animieren
     const age = Math.min(1, Math.max(0, (t - q.time) / QUAKE_WINDOW));   // 0 = gerade eben, 1 = vor 24 h
     quakeMarks.push({ x, y, r, age, fresh: t - q.time < 3600000, phase: markPhase(q.id) });
 
@@ -450,6 +449,7 @@ function renderVolcanoes() {
   // Schwache zuerst, damit starke obenauf liegen.
   for (const v of visibleVolcanoes().sort((a, b) => (a.vei ?? 0) - (b.vei ?? 0))) {
     const x = projX(v.lon), y = projY(v.lat), vei = v.vei ?? 0;
+    if (!onMap(x, y, 40)) continue;
     volcanoMarks.push({ x, y, vei, phase: markPhase(`${v.name}|${v.lat}|${v.lon}`) });
     const r = volcanoSize(vei).r;
     const lines = [];
@@ -554,18 +554,17 @@ function renderAurora() {
   // Pixelmitte = Rasterpunkt, deshalb um einen halben Grad versetzt; am Kartenrand umbrechen.
   const x = projX(-180.5);
   const y = projY(LAT_MAX + 0.5);
-  const h = AURORA_ROWS / LAT_RANGE * cssH;
+  const h = AURORA_ROWS * VIEW.ky;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(auroraLayer, x, y, cssW, h);
-  ctx.drawImage(auroraLayer, x - cssW, y, cssW, h);
+  forEachWrap(off => ctx.drawImage(auroraLayer, x + off, y, worldW(), h));
 }
 
 // Tooltip für die Polarlicht-Ebene an der Mausposition (wenn dort kein anderes Objekt liegt).
 function auroraHoverTarget(m) {
   if (!SHOW_AURORA || !aurora) return null;
-  const lat = LAT_MAX - m.y / cssH * LAT_RANGE;
-  const lon = m.x / cssW * 360 - 180 + centerLon;
+  const lat = unprojY(m.y);
+  const lon = unprojX(m.x);
   const p = auroraAt(aurora, lat, lon);
   if (p < 3) return null;
   return {
@@ -601,14 +600,15 @@ function renderGrid() {
   ctx.save();
   ctx.lineWidth = 1;
 
-  // Gradnetz
+  // Gradnetz; in kleinen Ausschnitten enger, damit noch Linien zu sehen sind.
+  const step = VIEW.lonSpan <= 60 ? 10 : VIEW.lonSpan <= 150 ? 15 : GRID_STEP;
   ctx.strokeStyle = COLORS.grid;
   ctx.beginPath();
-  for (let lon = -180; lon < 180; lon += GRID_STEP) {
+  for (let lon = -180; lon < 180; lon += step) {
     const x = px(projX(lon));
     ctx.moveTo(x, 0); ctx.lineTo(x, cssH);
   }
-  for (let lat = LAT_MIN + GRID_STEP; lat < LAT_MAX; lat += GRID_STEP) {
+  for (let lat = LAT_MIN + step; lat < LAT_MAX; lat += step) {
     if (lat === 0) continue;   // der Äquator wird unten hervorgehoben gezeichnet
     const y = px(projY(lat));
     ctx.moveTo(0, y); ctx.lineTo(cssW, y);
@@ -630,22 +630,26 @@ function renderGrid() {
 
   // Datumsgrenze: Längen um 180° stetig machen und an beiden Kartenrändern umgebrochen zeichnen.
   const x180 = projX(180);
-  const pts = DATE_LINE.map(([lat, lon]) => [x180 + ((lon < 0 ? lon + 360 : lon) - 180) / 360 * cssW, projY(lat)]);
+  const pts = DATE_LINE.map(([lat, lon]) => [x180 + ((lon < 0 ? lon + 360 : lon) - 180) * VIEW.kx, projY(lat)]);
   ctx.strokeStyle = COLORS.dateLine;
   ctx.lineWidth = 1.5;
   ctx.setLineDash([2, 3]);
-  for (const off of [-cssW, 0, cssW]) {
+  forEachWrap(off => {
     ctx.beginPath();
     pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + off, y) : ctx.moveTo(x + off, y)));
     ctx.stroke();
-  }
+  });
   ctx.setLineDash([]);
-  ctx.fillStyle = COLORS.dateLine;
-  ctx.textBaseline = 'top';
-  const label = tr('grid.dateline');
-  const right = x180 + 4 + ctx.measureText(label).width > cssW;
-  ctx.textAlign = right ? 'right' : 'left';
-  ctx.fillText(label, right ? x180 - 4 : x180 + 4, 4);
+  // Beschriftung oben an der Linie, sofern sie im Ausschnitt liegt.
+  const lx = [x180 - worldW(), x180, x180 + worldW()].find(x => x >= 0 && x <= cssW);
+  if (lx !== undefined) {
+    ctx.fillStyle = COLORS.dateLine;
+    ctx.textBaseline = 'top';
+    const label = tr('grid.dateline');
+    const right = lx + 4 + ctx.measureText(label).width > cssW;
+    ctx.textAlign = right ? 'right' : 'left';
+    ctx.fillText(label, right ? lx - 4 : lx + 4, 4);
+  }
   ctx.restore();
 }
 
@@ -673,10 +677,10 @@ function unwrappedXY(pts) {
     const d = lon - prev;
     acc += d - 360 * Math.round(d / 360);
     prev = lon;
-    return [x0 + acc / 360 * cssW, projY(lat)];
+    return [x0 + acc * VIEW.kx, projY(lat)];
   });
 }
-const forEachWrap = fn => { for (const off of [-cssW, 0, cssW]) fn(off); };
+const forEachWrap = fn => { const w = worldW(); for (const off of [-w, 0, w]) fn(off); };
 
 const stormColor = cat => COLORS['storm' + cat] || COLORS.stormTrack;
 const STORM_CAT_KEYS = { TD: 'storm.td', TS: 'storm.ts', HU: 'storm.hu' };
@@ -862,6 +866,7 @@ const bandsEl = document.getElementById('bands');
 
 let rings = [];          // Länderumrisse als Arrays von [lon, lat]
 let ringTones = [];      // je Ring: Abstufung 0 … LAND_TONES−1 für den Stil „Politisch“
+let ringBounds = [];     // je Ring: [kleinste, größte Länge], für das Umbrechen in traceRings()
 let cssW = 0, cssH = 0, dpr = 1;
 let baseLayer = null;    // gecachte Karte ohne zeitabhängige Elemente
 let lastSlot = -1;          // letzter Zeichen-Zeitschlitz (tick)
@@ -965,9 +970,9 @@ async function loadMap() {
     tone[gi] = best;
   });
 
-  // Ringe, die die Datumsgrenze überqueren (Russland, Fidschi), werden
-  // "abgewickelt" und zusätzlich um ±360° verschoben gezeichnet.
-  const out = [], tones = [];
+  // Ringe, die die Datumsgrenze überqueren (Russland, Fidschi), werden "abgewickelt";
+  // traceRings() zeichnet sie bei Bedarf zusätzlich um ±360° verschoben.
+  const out = [], tones = [], bounds = [];
   const add = (pts, t) => {
     let prev = pts[0][0], shift = 0, min = Infinity, max = -Infinity;
     const unwrapped = pts.map(([lon, lat]) => {
@@ -978,47 +983,81 @@ async function loadMap() {
       min = Math.min(min, l); max = Math.max(max, l);
       return [l, lat];
     });
-    out.push(unwrapped); tones.push(t);
-    if (max > 180) { out.push(unwrapped.map(([l, lat]) => [l - 360, lat])); tones.push(t); }
-    if (min < -180) { out.push(unwrapped.map(([l, lat]) => [l + 360, lat])); tones.push(t); }
+    out.push(unwrapped); tones.push(t); bounds.push([min, max]);
   };
 
   geoms.forEach((g, gi) => {
     if (g.type === 'Polygon') g.arcs.forEach(r => add(ring(r), tone[gi]));
     else if (g.type === 'MultiPolygon') g.arcs.forEach(poly => poly.forEach(r => add(ring(r), tone[gi])));
   });
-  return { rings: out, tones };
+  return { rings: out, tones, bounds };
 }
 
 // ---------- Projektion ----------
 
-// Längengrad in der Kartenmitte: 0° (Greenwich) oder, mit „Mittag in der Mitte“,
-// der Längengrad des Sonnenhöchststands. Wird in render() gesetzt.
+// Sichtbarer Ausschnitt in Grad, in resize() aus MAP_VIEW und dem Fensterformat bestimmt:
+// Ausdehnung (lonSpan, latSpan), Nordrand (latN) und Pixel je Grad (kx, ky). Bei voller
+// Breite (lonSpan 360°) läuft die Karte am Rand nahtlos weiter und darf für „Mittag in der
+// Mitte“ verschoben werden; sonst ist sie ein fester Ausschnitt. Symbole, Beschriftungen und
+// Linienstärken bleiben unabhängig vom Ausschnitt gleich groß, nur die Positionen skalieren.
+const VIEW = { lon: 0, latN: LAT_MAX, lonSpan: 360, latSpan: LAT_RANGE, kx: 1, ky: 1 };
+const wrapsAround = () => VIEW.lonSpan >= 360;
+// Breite von 360° in CSS-Pixeln (bei voller Breite = Kartenbreite).
+const worldW = () => 360 * VIEW.kx;
+
+// Längengrad in der Kartenmitte: der des Ausschnitts (meist 0°, Greenwich) oder, mit
+// „Mittag in der Mitte“, der Längengrad des Sonnenhöchststands. Wird in render() gesetzt.
 let centerLon = 0;
+// Längengrad in der Mitte der gecachten Grundkarte (bei voller Breite 0°, render() verschiebt sie).
+let baseLon = 0;
 
 const mod = (a, n) => ((a % n) + n) % n;
-// Feste Projektion (Mitte 0°) für die gecachte Grundkarte; Längen über ±180° erlaubt.
-const baseX = lon => (lon + 180) / 360 * cssW;
+// Feste Projektion für die gecachte Grundkarte; Längen über ±180° erlaubt.
+const baseX = lon => cssW / 2 + (lon - baseLon) * VIEW.kx;
 // Projektion für alles Zeitabhängige: berücksichtigt die Verschiebung und bricht um.
-const projX = lon => mod(lon - centerLon + 180, 360) / 360 * cssW;
-// Bildschirmabschnitte [x0, x1] eines Längenbereichs; am Kartenrand zweigeteilt.
+const projX = lon => cssW / 2 + (mod(lon - centerLon + 180, 360) - 180) * VIEW.kx;
+const projY = lat => (VIEW.latN - lat) * VIEW.ky;
+const unprojX = x => centerLon + (x - cssW / 2) / VIEW.kx;
+const unprojY = y => VIEW.latN - y / VIEW.ky;
+// Liegt der Punkt (mit Rand m) im sichtbaren Ausschnitt?
+const onMap = (x, y, m = 0) => x >= -m && x <= cssW + m && y >= -m && y <= cssH + m;
+// Sichtbare Bildschirmabschnitte [x0, x1] eines Längenbereichs; am Kartenrand ggf. zweigeteilt.
 function lonSpans(lon0, lon1) {
-  const x0 = projX(lon0);
-  const x1 = x0 + (lon1 - lon0) / 360 * cssW;
-  if (x1 <= cssW + 0.01) return [[x0, Math.min(x1, cssW)]];
-  return [[x0, cssW], [0, x1 - cssW]];
+  const x0 = projX(lon0), w = (lon1 - lon0) * VIEW.kx, out = [];
+  forEachWrap(off => {
+    const a = Math.max(0, x0 + off), b = Math.min(cssW, x0 + off + w);
+    if (b > a) out.push([a, b]);
+  });
+  return out;
 }
-const projY = lat => (LAT_MAX - lat) / LAT_RANGE * cssH;
 
 // ---------- Layout ----------
+
+// Erweitert den gewählten Ausschnitt so, dass er das verfügbare Format ausfüllt (höchstens bis
+// zur ganzen Welt), und bestimmt die Kartengröße in CSS-Pixeln.
+function fitView(availW, availH) {
+  const v = MAP_VIEW;
+  let lonSpan = v.lonSpan, latSpan = v.latSpan;
+  availW = Math.max(300, availW);
+  availH = Math.max(120, availH);
+  const ratio = availW / availH;
+  if (lonSpan / latSpan < ratio) lonSpan = Math.min(360, latSpan * ratio);
+  else latSpan = Math.min(LAT_RANGE, lonSpan / ratio);
+  const w = Math.max(300, Math.floor(Math.min(availW, availH * lonSpan / latSpan)));
+  const h = Math.floor(w * latSpan / lonSpan);
+  const latN = Math.min(LAT_MAX, Math.max(LAT_MIN + latSpan, v.lat + latSpan / 2));
+  Object.assign(VIEW, { lon: lonSpan >= 360 ? 0 : v.lon, latN, lonSpan, latSpan, kx: w / lonSpan, ky: h / latSpan });
+  return { w, h };
+}
 
 function resize() {
   const availW = mapWrap.clientWidth - 48;
   const availH = mapWrap.clientHeight - 32 - 50; // Padding + Zeitzonenleiste
-  const ratio = 360 / LAT_RANGE;
-  cssW = Math.max(300, Math.floor(Math.min(availW, availH * ratio)));
-  cssH = Math.floor(cssW / ratio);
+  ({ w: cssW, h: cssH } = fitView(availW, availH));
   dpr = window.devicePixelRatio || 1;
+  // Nachtschatten im Seitenverhältnis des Ausschnitts (bei der ganzen Welt 720 × 288).
+  const nightH = Math.max(1, Math.min(NIGHT_W, Math.round(NIGHT_W * VIEW.latSpan / VIEW.lonSpan)));
+  if (nightLayer.height !== nightH) nightLayer.height = nightH;
 
   canvas.style.width = cssW + 'px';
   canvas.style.height = cssH + 'px';
@@ -1040,8 +1079,12 @@ function buildBaseLayer() {
   baseLayer.height = canvas.height;
   const b = baseLayer.getContext('2d');
   b.scale(dpr, dpr);
+  // Bei voller Breite wird die Grundkarte auf 0° gezeichnet und in render() verschoben,
+  // ein Ausschnitt dagegen fest auf seine Mitte.
+  baseLon = wrapsAround() ? 0 : VIEW.lon;
 
-  const grad = b.createLinearGradient(0, 0, 0, cssH);
+  // Farbverlauf über den ganzen Breitenbereich, damit ein Ausschnitt den passenden Teil zeigt.
+  const grad = b.createLinearGradient(0, projY(LAT_MAX), 0, projY(LAT_MIN));
   grad.addColorStop(0, COLORS.oceanTop);
   grad.addColorStop(1, COLORS.oceanBottom);
   b.fillStyle = grad;
@@ -1069,31 +1112,48 @@ function buildBaseLayer() {
 
   // Nominelle Zeitzonen-Streifen (15° breit, zentriert auf Vielfachen von 15°)
   for (let o = -12; o <= 12; o++) {
-    const x0 = baseX(Math.max(-180, o * 15 - 7.5));
-    const x1 = baseX(Math.min(180, o * 15 + 7.5));
-    if (o % 2 === 0) {
-      b.fillStyle = COLORS.band;
-      b.fillRect(x0, 0, x1 - x0, cssH);
+    for (const s of baseShifts(-180, 180)) {
+      const x0 = baseX(Math.max(-180, o * 15 - 7.5) + s);
+      const x1 = baseX(Math.min(180, o * 15 + 7.5) + s);
+      if (o % 2 === 0) {
+        b.fillStyle = COLORS.band;
+        b.fillRect(x0, 0, x1 - x0, cssH);
+      }
+      b.strokeStyle = COLORS.bandLine;
+      b.lineWidth = 1;
+      b.beginPath();
+      b.moveTo(Math.round(x0) + 0.5, 0);
+      b.lineTo(Math.round(x0) + 0.5, cssH);
+      b.stroke();
     }
-    b.strokeStyle = COLORS.bandLine;
-    b.lineWidth = 1;
-    b.beginPath();
-    b.moveTo(Math.round(x0) + 0.5, 0);
-    b.lineTo(Math.round(x0) + 0.5, cssH);
-    b.stroke();
   }
 }
 
-// Legt alle Länderumrisse als einen Pfad an (ohne Füllen oder Zeichnen), um dx verschoben.
-function traceLand(c, dx = 0) {
+// Verschiebungen um ±360°, mit denen der Längenbereich [min, max] (plus Rand in Grad) in der
+// Grundkarte sichtbar ist. So erscheinen Länder an der Datumsgrenze auf beiden Seiten.
+function baseShifts(min, max, margin = 0) {
+  const lo = baseLon - VIEW.lonSpan / 2 - margin, hi = baseLon + VIEW.lonSpan / 2 + margin;
+  return [-360, 0, 360].filter(s => min + s < hi && max + s > lo);
+}
+
+// Hängt die Ringe, für die keep(k) gilt, an den aktuellen Pfad an (ohne Füllen oder Zeichnen).
+function traceRings(c, keep = () => true, margin = 0) {
+  rings.forEach((r, k) => {
+    if (!keep(k)) return;
+    for (const s of baseShifts(ringBounds[k][0], ringBounds[k][1], margin)) {
+      r.forEach(([lon, lat], i) => {
+        const x = baseX(lon + s), y = projY(lat);
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      });
+      c.closePath();
+    }
+  });
+}
+
+// Legt alle Länderumrisse als einen Pfad an; margin (Grad) nimmt auch knapp außerhalb liegende mit.
+function traceLand(c, margin = 0) {
   c.beginPath();
-  for (const r of rings) {
-    r.forEach(([lon, lat], i) => {
-      const x = baseX(lon) + dx, y = projY(lat);
-      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
-    });
-    c.closePath();
-  }
+  traceRings(c, undefined, margin);
 }
 
 // Kartenstil „Politisch“: jedes Land in einer von LAND_TONES Abstufungen der Landfarbe
@@ -1102,14 +1162,7 @@ function traceLand(c, dx = 0) {
 function fillPolitical(b) {
   for (let t = 0; t < LAND_TONES; t++) {
     b.beginPath();
-    rings.forEach((r, k) => {
-      if (ringTones[k] !== t) return;
-      r.forEach(([lon, lat], i) => {
-        const x = baseX(lon), y = projY(lat);
-        if (i === 0) b.moveTo(x, y); else b.lineTo(x, y);
-      });
-      b.closePath();
-    });
+    traceRings(b, k => ringTones[k] === t);
     b.fillStyle = COLORS.landTones[t];
     b.fill('evenodd');
   }
@@ -1118,9 +1171,9 @@ function fillPolitical(b) {
 // Kartenstil „Wasserlinien“: Konturlinien im Meer parallel zur Küste wie auf alten Atlanten.
 // Jede Linie entsteht aus einem breiten Strich um die Küste, dessen Inneres wieder
 // ausgestanzt wird – von außen nach innen, damit die äußeren Linien erhalten bleiben.
-// Gezeichnet auf einer eigenen Ebene und dreifach um die Kartenbreite versetzt, damit die
-// Linien nahtlos über den Kartenrand laufen (die Grundkarte wird bei „Mittag in der Mitte“
-// verschoben). Das Land wird anschließend darübergefüllt.
+// Gezeichnet auf einer eigenen Ebene; Küsten knapp jenseits des Kartenrands werden mit
+// gezeichnet, damit die Linien nahtlos über den Rand laufen (die Grundkarte wird bei
+// „Mittag in der Mitte“ verschoben). Das Land wird anschließend darübergefüllt.
 const WATERLINES = 5;
 function drawWaterlines(b) {
   const layer = document.createElement('canvas');
@@ -1132,21 +1185,26 @@ function drawWaterlines(b) {
   c.strokeStyle = COLORS.coast;
   const gap = Math.max(2.5, cssW / 450);
   const lw = 0.8;
+  const margin = (WATERLINES * gap + lw) / VIEW.kx;
   for (let i = WATERLINES; i >= 1; i--) {
     const d = i * gap;
-    for (const dx of [-cssW, 0, cssW]) {
-      traceLand(c, dx);
-      c.globalCompositeOperation = 'source-over';
-      c.globalAlpha = COLORS.coastAlpha * (1 - (i - 1) / WATERLINES);
-      c.lineWidth = 2 * d + lw;
-      c.stroke();
-      c.globalCompositeOperation = 'destination-out';
-      c.globalAlpha = 1;
-      c.lineWidth = 2 * d - lw;
-      c.stroke();
-    }
+    traceLand(c, margin);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = COLORS.coastAlpha * (1 - (i - 1) / WATERLINES);
+    c.lineWidth = 2 * d + lw;
+    c.stroke();
+    c.globalCompositeOperation = 'destination-out';
+    c.globalAlpha = 1;
+    c.lineWidth = 2 * d - lw;
+    c.stroke();
   }
   b.drawImage(layer, 0, 0, cssW, cssH);
+}
+
+// Zeichnet ein Weltbild (360° × LAT_MAX … LAT_MIN) passend zum Ausschnitt, ggf. umgebrochen.
+function drawWorldImage(b, img) {
+  const y = projY(LAT_MAX), h = LAT_RANGE * VIEW.ky;
+  for (const s of baseShifts(-180, 180)) b.drawImage(img, baseX(-180 + s), y, worldW(), h);
 }
 
 // Kartenstil „Punktraster“: Land als gleichmäßiges Punktraster statt als Fläche. Die
@@ -1207,7 +1265,7 @@ function drawSatellite(b) {
   if (!img) return false;
   b.save();
   b.imageSmoothingQuality = 'high';
-  b.drawImage(img, 0, 0, cssW, cssH);
+  drawWorldImage(b, img);
   b.restore();
   return true;
 }
@@ -1222,7 +1280,7 @@ function drawRelief(b) {
   b.globalCompositeOperation = 'hard-light';
   b.globalAlpha = 0.6;
   b.imageSmoothingQuality = 'high';
-  b.drawImage(img, 0, 0, cssW, cssH);
+  drawWorldImage(b, img);
   b.restore();
 }
 
@@ -1345,14 +1403,15 @@ function drawPlanet(x, y, p) {
   }
 }
 
+// Nachtschatten für den sichtbaren Ausschnitt; die Höhe setzt resize() passend zum Format.
 const NIGHT_W = 720;
-const NIGHT_H = Math.round(NIGHT_W * LAT_RANGE / 360);
 const nightLayer = document.createElement('canvas');
 nightLayer.width = NIGHT_W;
-nightLayer.height = NIGHT_H;
+nightLayer.height = Math.round(NIGHT_W * LAT_RANGE / 360);
 
 function buildNightLayer(sun) {
   const n = nightLayer.getContext('2d');
+  const NIGHT_H = nightLayer.height;
   const img = n.createImageData(NIGHT_W, NIGHT_H);
   const rad = Math.PI / 180;
   const sinD = Math.sin(sun.lat * rad), cosD = Math.cos(sun.lat * rad);
@@ -1361,10 +1420,10 @@ function buildNightLayer(sun) {
   const [nr, ng, nb] = COLORS.night;
 
   for (let y = 0; y < NIGHT_H; y++) {
-    const lat = (LAT_MAX - (y + 0.5) / NIGHT_H * LAT_RANGE) * rad;
+    const lat = (VIEW.latN - (y + 0.5) / NIGHT_H * VIEW.latSpan) * rad;
     const sinL = Math.sin(lat), cosL = Math.cos(lat);
     for (let x = 0; x < NIGHT_W; x++) {
-      const lon = ((x + 0.5) / NIGHT_W * 360 - 180 + centerLon) * rad;
+      const lon = (((x + 0.5) / NIGHT_W - 0.5) * VIEW.lonSpan + centerLon) * rad;
       const alt = Math.asin(sinL * sinD + cosL * cosD * Math.cos(lon - sun.lon * rad)) / rad;
       let a = 0;
       if (alt < 0) a = alt <= TWILIGHT ? MAX_ALPHA : (alt / TWILIGHT) * MAX_ALPHA;
@@ -1393,7 +1452,8 @@ function render(now) {
 
 function renderLayers(now) {
   const sun = sunPosition(now);
-  centerLon = CENTER_NOON ? sun.lon : 0;
+  // „Mittag in der Mitte“ nur bei voller Breite; ein Ausschnitt bleibt fest.
+  centerLon = CENTER_NOON && wrapsAround() ? sun.lon : VIEW.lon;
   buildNightLayer(sun);
 
   // ----- untere Ebene: Karte, Nacht, Polarlicht -----
@@ -1401,7 +1461,8 @@ function renderLayers(now) {
 
   // Grundkarte um die Kartenmitte verschoben, rechts umgebrochen (ganze Gerätepixel, damit keine Naht entsteht).
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const shift = Math.round(mod(-centerLon / 360, 1) * baseLayer.width);
+  ctx.clearRect(0, 0, underLayer.width, underLayer.height);
+  const shift = Math.round(mod((baseLon - centerLon) / 360, 1) * baseLayer.width);
   ctx.drawImage(baseLayer, shift, 0);
   if (shift) ctx.drawImage(baseLayer, shift - baseLayer.width, 0);
   ctx.scale(dpr, dpr);
@@ -1556,8 +1617,8 @@ function drawCities(now, localOff) {
   }, 0);
   const inside = r => r.x >= 2 && r.y >= 2 && r.x + r.w <= cssW - 2 && r.y + r.h <= cssH - 2;
 
-  // Zuerst alle Punkte als Hindernisse registrieren
-  const items = CITIES.map(c => {
+  // Zuerst alle Punkte als Hindernisse registrieren; Städte außerhalb des Ausschnitts entfallen.
+  const items = CITIES.filter(c => onMap(projX(c.lon), projY(c.lat))).map(c => {
     const x = projX(c.lon), y = projY(c.lat);
     placed.push({ x: x - 5, y: y - 5, w: 10, h: 10 });
     const isLocal = c.tz === LOCAL_TZ || currentOffsetHours(c.tz, now) === localOff;
@@ -1702,7 +1763,7 @@ function roundRect(x, y, w, h, r) {
 
 function renderBands(now, localOff) {
   const roundedLocal = Math.round(localOff);
-  const bandW = cssW / 24;
+  const bandW = 15 * VIEW.kx;
   // Jede Zone als Abschnitt(e) unterhalb der Karte, passend zur aktuellen Verschiebung.
   const segs = [];
   for (let o = -12; o <= 12; o++) {
@@ -1777,7 +1838,7 @@ function tick() {
   applyI18n();
   updateHeader(new Date());
   const [map, settings, themeState] = await Promise.all([loadMap(), loadSettings(), loadThemeState()]);
-  ({ rings, tones: ringTones } = map);
+  ({ rings, tones: ringTones, bounds: ringBounds } = map);
   if (settings.lang !== LANG) { setLanguage(settings.lang); applyI18n(); updateHeader(new Date()); }
   CITIES = resolveCities(settings);
   SHOW_WEATHER = settings.showWeather;
@@ -1800,6 +1861,7 @@ function tick() {
   SHOW_STORMS = settings.showStorms;
   MAP_STYLE = settings.mapStyle;
   NIGHT_SHADE = settings.nightShade;
+  MAP_VIEW = settings.mapView;
   setTheme(themeState);
   resize();
   refreshWeather();
@@ -1833,9 +1895,14 @@ function tick() {
     SHOW_WORK = s.showWorkHours;
     SHOW_STORMS = s.showStorms;
     NIGHT_SHADE = s.nightShade;
-    if (s.mapStyle !== MAP_STYLE) { MAP_STYLE = s.mapStyle; buildBaseLayer(); }
+    const styleChanged = s.mapStyle !== MAP_STYLE;
+    const viewChanged = !sameMapView(s.mapView, MAP_VIEW);
+    MAP_STYLE = s.mapStyle;
+    MAP_VIEW = s.mapView;
     updateHeader(new Date());
-    render(new Date());
+    if (viewChanged) resize();   // neues Kartenformat, baut Grundkarte und Ebenen neu auf
+    else if (styleChanged) buildBaseLayer();
+    if (!viewChanged) render(new Date());
     refreshWeather();   // holt nur fehlende/veraltete Städte nach (Cache)
     refreshSats(true);   // nur eingeschaltete Objekte ohne Bahnelemente
     // Neu laden beim Einschalten oder wenn die Mindeststärke einen anderen Feed braucht.
