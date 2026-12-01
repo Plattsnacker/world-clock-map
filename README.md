@@ -175,7 +175,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.23.0
+1.24.0
 
 ## Lizenz
 
