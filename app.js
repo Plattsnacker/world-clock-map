@@ -27,6 +27,7 @@ let SHOW_GRID = DEFAULT_SETTINGS.showGrid;
 let SHOW_WORK = DEFAULT_SETTINGS.showWorkHours;
 let SHOW_STORMS = DEFAULT_SETTINGS.showStorms;
 let MAP_STYLE = DEFAULT_SETTINGS.mapStyle;
+let NIGHT_SHADE = DEFAULT_SETTINGS.nightShade;
 let weather = new Map();   // weatherKey(city) -> { temp, code, day } (weather.js)
 let weatherLoadedAt = 0;
 
@@ -1356,7 +1357,7 @@ function buildNightLayer(sun) {
   const rad = Math.PI / 180;
   const sinD = Math.sin(sun.lat * rad), cosD = Math.cos(sun.lat * rad);
   const TWILIGHT = -12;    // Grad unter dem Horizont = volle Nacht
-  const MAX_ALPHA = COLORS.nightAlpha;
+  const MAX_ALPHA = shadedNightAlpha(COLORS.nightAlpha, NIGHT_SHADE);
   const [nr, ng, nb] = COLORS.night;
 
   for (let y = 0; y < NIGHT_H; y++) {
@@ -1798,6 +1799,7 @@ function tick() {
   SHOW_WORK = settings.showWorkHours;
   SHOW_STORMS = settings.showStorms;
   MAP_STYLE = settings.mapStyle;
+  NIGHT_SHADE = settings.nightShade;
   setTheme(themeState);
   resize();
   refreshWeather();
@@ -1830,6 +1832,7 @@ function tick() {
     SHOW_GRID = s.showGrid;
     SHOW_WORK = s.showWorkHours;
     SHOW_STORMS = s.showStorms;
+    NIGHT_SHADE = s.nightShade;
     if (s.mapStyle !== MAP_STYLE) { MAP_STYLE = s.mapStyle; buildBaseLayer(); }
     updateHeader(new Date());
     render(new Date());

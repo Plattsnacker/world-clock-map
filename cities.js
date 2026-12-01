@@ -186,6 +186,7 @@ const DEFAULT_SETTINGS = {
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
   showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
+  nightShade: 100,
 };
 
 // Wählbare Mindeststärken für die Erdbebenanzeige (Momenten-Magnitude).
@@ -199,6 +200,14 @@ const validVolcanoVei = v => (VOLCANO_VEIS.includes(v) ? v : DEFAULT_SETTINGS.vo
 // Kartenstile für die Basisebene (Zeichnung in app.js, Namen über tr('mapStyle.<id>')).
 const MAP_STYLES = ['flat', 'relief', 'political', 'dots', 'waterlines', 'satellite'];
 const validMapStyle = s => (MAP_STYLES.includes(s) ? s : DEFAULT_SETTINGS.mapStyle);
+
+// Abdunklung der Nacht in Prozent der Nachtintensität des Themes (100 = wie vom Theme vorgegeben).
+const NIGHT_SHADE_MIN = 0, NIGHT_SHADE_MAX = 200, NIGHT_SHADE_STEP = 5;
+const validNightShade = v => (Number.isFinite(v)
+  ? Math.min(NIGHT_SHADE_MAX, Math.max(NIGHT_SHADE_MIN, Math.round(v / NIGHT_SHADE_STEP) * NIGHT_SHADE_STEP))
+  : DEFAULT_SETTINGS.nightShade);
+// Tatsächliche Deckkraft der Nacht: Theme-Wert skaliert, gedeckelt wie im Theme-Editor (max. 0,95).
+const shadedNightAlpha = (themeAlpha, shade) => Math.min(0.95, Math.max(0, themeAlpha * shade / 100));
 
 // ---------- Einheiten ----------
 
@@ -258,6 +267,7 @@ async function loadSettings() {
     quakeMinMag: validQuakeMag(Number(s.quakeMinMag)),
     volcanoMinVei: validVolcanoVei(Number(s.volcanoMinVei)),
     mapStyle: validMapStyle(s.mapStyle),
+    nightShade: validNightShade(Number(s.nightShade)),
     lang: validLang(s.lang),
   };
 }
@@ -289,6 +299,7 @@ async function saveSettings(settings) {
     quakeMinMag: validQuakeMag(Number(settings.quakeMinMag)),
     volcanoMinVei: validVolcanoVei(Number(settings.volcanoMinVei)),
     mapStyle: validMapStyle(settings.mapStyle),
+    nightShade: validNightShade(Number(settings.nightShade)),
     lang: validLang(settings.lang),
   };
   if (hasChromeStorage) await chrome.storage.sync.set(data);

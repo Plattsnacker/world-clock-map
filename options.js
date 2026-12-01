@@ -296,6 +296,7 @@ function selectTheme(id) {
   applyThemeCss(resolveTheme(themeState));
   renderThemeList();
   renderEditor();
+  renderNightShadePreview();
   persistTheme();
 }
 
@@ -319,6 +320,7 @@ function customThemeChanged() {
   syncEditor();
   const card = themeListEl.querySelector(`[data-id="${CUSTOM_THEME_ID}"]`);
   if (card) card.querySelector('.preview').replaceWith(themePreview(themeState.customTheme));
+  renderNightShadePreview();
   persistTheme();
 }
 
@@ -392,6 +394,39 @@ function renderEditor() {
   syncEditor();
 }
 
+// ---------- Abdunklung der Nacht ----------
+
+const nightShadeEl = document.getElementById('nightShade');
+const nightShadeValueEl = document.getElementById('nightShadeValue');
+const nightShadePreviewEl = document.getElementById('nightShadePreview');
+
+// Mini-Karte im aktuellen Theme, deren Nachtschatten die gewählte Abdunklung zeigt.
+function renderNightShadePreview() {
+  if (settings.nightShade === undefined) return;   // vor dem Laden der Einstellungen
+  const c = resolveTheme(themeState);
+  c.nightAlpha = shadedNightAlpha(c.nightAlpha, settings.nightShade);
+  nightShadePreviewEl.replaceChildren(themePreview(c));
+  nightShadeValueEl.textContent = `${settings.nightShade} %`;
+}
+
+function initNightShade() {
+  Object.assign(nightShadeEl, { min: NIGHT_SHADE_MIN, max: NIGHT_SHADE_MAX, step: NIGHT_SHADE_STEP });
+  nightShadeEl.value = settings.nightShade;
+  // Vorschau live beim Ziehen, gespeichert erst beim Loslassen (Schreiblimit von storage.sync).
+  nightShadeEl.addEventListener('input', () => {
+    settings.nightShade = validNightShade(Number(nightShadeEl.value));
+    renderNightShadePreview();
+  });
+  nightShadeEl.addEventListener('change', persist);
+  // Doppelklick setzt auf die Voreinstellung des Themes zurück.
+  nightShadeEl.addEventListener('dblclick', () => {
+    settings.nightShade = nightShadeEl.value = DEFAULT_SETTINGS.nightShade;
+    renderNightShadePreview();
+    persist();
+  });
+  renderNightShadePreview();
+}
+
 // ---------- Start ----------
 
 (async function init() {
@@ -423,6 +458,8 @@ function renderEditor() {
     settings.mapStyle = mapStyleEl.value;
     persist();
   });
+
+  initNightShade();
 
   const quakeMagEl = document.getElementById('quakeMinMag');
   const syncQuakeRow = () => {
