@@ -52,6 +52,20 @@
         </span>
         <select id="mapStyle" aria-labelledby="mapStyleLabel"></select>
       </div>
+      <div class="toggle choice night-shade">
+        <span>
+          <span class="toggle-label" id="nightShadeLabel" data-i18n="opt.nightShade"></span>
+          <span class="toggle-hint" data-i18n="opt.nightShadeHint"></span>
+        </span>
+        <span class="night-shade-control">
+          <span id="nightShadePreview" class="night-shade-preview" role="img" data-i18n-attr="aria-label:opt.nightShadePreview"></span>
+          <span class="night-shade-slider">
+            <input id="nightShade" type="range" list="nightShadeTicks" aria-labelledby="nightShadeLabel">
+            <output id="nightShadeValue" class="range-value" for="nightShade"></output>
+          </span>
+          <datalist id="nightShadeTicks"><option value="100"></option></datalist>
+        </span>
+      </div>
       <label class="toggle">
         <input id="showSun" type="checkbox">
         <span>
