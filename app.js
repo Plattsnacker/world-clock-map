@@ -1416,12 +1416,13 @@ function cloudNoise(cells, seed) {
 
 // Streifen im Meer entlang der Küste: paint(c) malt auf eine eigene Ebene, die dann auf einen
 // weich auslaufenden Saum der Breite width um die Küste beschnitten wird (ohne das Land).
-function drawCoastBand(b, width, paint) {
+// soft = Weichzeichnung des Saums in CSS-Pixeln.
+function drawCoastBand(b, width, paint, soft = width / 3) {
   const { layer, c } = scratchLayer();
   paint(c);
   c.globalCompositeOperation = 'destination-in';
   c.globalAlpha = 1;
-  c.filter = blurPx(width / 3);
+  c.filter = blurPx(soft);
   c.lineJoin = 'round';
   c.lineWidth = width;
   c.strokeStyle = '#000';
@@ -1480,11 +1481,11 @@ function drawWatercolor(b) {
   b.globalAlpha = 0.55;
   b.drawImage(cloudNoise(8, 21), 0, 0, cssW, cssH);
   b.restore();
-  drawCoastBand(b, 10, c => {
+  drawCoastBand(b, 8, c => {
     c.fillStyle = COLORS.oceanWash;
     c.globalAlpha = 0.65;
     c.fillRect(0, 0, cssW, cssH);
-  });
+  }, 1.5);
 
   const { layer, c } = scratchLayer();
   c.lineJoin = 'round';
@@ -1501,14 +1502,14 @@ function drawWatercolor(b) {
     // der Fläche abschneidet, nach innen weich auslaufend …
     c.globalCompositeOperation = 'source-atop';
     c.strokeStyle = COLORS.waterEdges[t];
-    c.globalAlpha = 0.4;
-    c.filter = blurPx(1.2);
-    c.lineWidth = 4;
+    c.globalAlpha = 0.35;
+    c.filter = blurPx(0.6);
+    c.lineWidth = 3;
     c.stroke();
     // … und direkt an der Kante eine dünne, kräftige Pigmentlinie.
-    c.globalAlpha = 0.7;
+    c.globalAlpha = 0.85;
     c.filter = 'none';
-    c.lineWidth = 1.1;
+    c.lineWidth = 1;
     c.stroke();
   }
   c.filter = 'none';
@@ -1520,7 +1521,7 @@ function drawWatercolor(b) {
   traceRings(b, undefined, 0, 0.8, 7);
   b.clip('evenodd');
   b.globalCompositeOperation = 'soft-light';
-  b.globalAlpha = 0.7;
+  b.globalAlpha = 0.5;
   b.drawImage(cloudNoise(36, 33), 0, 0, cssW, cssH);
   b.restore();
 
