@@ -1471,15 +1471,16 @@ function drawPencil(b) {
 }
 
 // Kartenstil „Aquarell“: wolkige Lasur im Meer mit dunklerem Saum an der Küste, Länder als
-// leicht unscharfe Farbflächen in ihrem Aquarellton, an den Rändern dunkler (dort sammelt
-// sich das Pigment), dazu ungleichmäßige Deckkraft und feine Körnung.
+// scharf, aber unruhig begrenzte Farbflächen in ihrem Aquarellton; an der Kante sammelt sich
+// das Pigment (dünne kräftige Linie, nach innen weich auslaufend), dazu ungleichmäßige
+// Deckkraft und feine Körnung.
 function drawWatercolor(b) {
   b.save();
   b.globalCompositeOperation = 'soft-light';
   b.globalAlpha = 0.55;
   b.drawImage(cloudNoise(8, 21), 0, 0, cssW, cssH);
   b.restore();
-  drawCoastBand(b, 16, c => {
+  drawCoastBand(b, 10, c => {
     c.fillStyle = COLORS.oceanWash;
     c.globalAlpha = 0.65;
     c.fillRect(0, 0, cssW, cssH);
@@ -1489,18 +1490,25 @@ function drawWatercolor(b) {
   c.lineJoin = 'round';
   for (let t = 0; t < LAND_TONES; t++) {
     c.beginPath();
-    traceRings(c, k => ringTones[k] === t, 0, 1.2, 7);
+    traceRings(c, k => ringTones[k] === t, 0, 0.8, 7);
+    // Scharf begrenzte Farbfläche; der unruhige Umriss kommt allein aus dem Versatz der Punkte.
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 0.92;
-    c.filter = blurPx(0.7);
+    c.filter = 'none';
     c.fillStyle = COLORS.waterTones[t];
     c.fill('evenodd');
-    // Farbrand nur auf bereits bemalter Fläche
+    // Farbrand nur auf bereits bemalter Fläche: außen scharf, weil source-atop an der Kante
+    // der Fläche abschneidet, nach innen weich auslaufend …
     c.globalCompositeOperation = 'source-atop';
-    c.globalAlpha = 0.75;
-    c.filter = blurPx(1.3);
     c.strokeStyle = COLORS.waterEdges[t];
-    c.lineWidth = 2.6;
+    c.globalAlpha = 0.4;
+    c.filter = blurPx(1.2);
+    c.lineWidth = 4;
+    c.stroke();
+    // … und direkt an der Kante eine dünne, kräftige Pigmentlinie.
+    c.globalAlpha = 0.7;
+    c.filter = 'none';
+    c.lineWidth = 1.1;
     c.stroke();
   }
   c.filter = 'none';
@@ -1509,7 +1517,7 @@ function drawWatercolor(b) {
   // Ungleichmäßiger Farbauftrag im Land
   b.save();
   b.beginPath();
-  traceRings(b, undefined, 0, 1.2, 7);
+  traceRings(b, undefined, 0, 0.8, 7);
   b.clip('evenodd');
   b.globalCompositeOperation = 'soft-light';
   b.globalAlpha = 0.7;
