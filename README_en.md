@@ -178,7 +178,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.25.0
+1.26.0
 
 ## Licence
 
