@@ -30,9 +30,28 @@ let weather = new Map();   // weatherKey(city) -> { temp, code, day } (weather.j
 let weatherLoadedAt = 0;
 
 const LAND_TONES = 5;    // Abstufungen der Landfarbe im Stil „Politisch“
+// Fünf „Pigmente“ (eins je Farbton, LAND_TONES) für Buntstift und Aquarell, aus den Theme-Farben.
+const artPigments = t => [t.border, t.accent, t.local, t.sun, mixHex(t.accent, t.sun, 0.5)];
+const DOT_MIN_CONTRAST = 1.8;   // Mindestkontrast der Punkte zum Meer im Stil „Punktraster“
 
 // Canvas-Farben, abgeleitet aus dem aktiven Theme (themes.js).
 let COLORS = canvasColors(resolveTheme(DEFAULT_THEME_STATE));
+
+// Kontrastverhältnis zweier Farben (1 = gleich hell, 21 = Schwarz auf Weiß).
+function contrastRatio(a, b) {
+  const la = luminance(a), lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+// Punktfarbe fürs Punktraster: Landfarbe, schrittweise stärker zur Grenzfarbe gemischt, bis
+// sich die Punkte deutlich vom Meer abheben. Bei hellem Land (Themes „Hell“, „Atlas“, „Rosé“)
+// wären sie sonst fast so hell wie das Meer; dunkle Themes bleiben bei 30 %.
+function dotColor(t) {
+  const ocean = mixHex(t.oceanTop, t.oceanBottom, 0.5);
+  let f = 0.3;
+  while (f < 1 && contrastRatio(mixHex(t.land, t.border, f), ocean) < DOT_MIN_CONTRAST) f += 0.05;
+  return mixHex(t.land, t.border, Math.min(1, f));
+}
 
 function canvasColors(t) {
   const dark = luminance(t.bg) < 0.4;
@@ -43,11 +62,18 @@ function canvasColors(t) {
     border: rgba(t.border, dark ? 0.25 : 0.45),
     coast: t.border,                  // Wasserlinien; Deckkraft je Linie über coastAlpha
     coastAlpha: dark ? 0.5 : 0.7,
-    landDot: mixHex(t.land, t.border, 0.3), // Punktraster: etwas kräftiger als die Landfläche
+    landDot: dotColor(t),             // Punktraster
     // Politisch: Landfarbe schrittweise zur Grenzfarbe gemischt; helles Land braucht
     // stärkere Schritte, damit die Abstufungen sichtbar bleiben.
     landTones: Array.from({ length: LAND_TONES }, (_, i) =>
       mixHex(t.land, t.border, i * (luminance(t.land) > 0.6 ? 0.09 : 0.07))),
+    // Buntstift und Aquarell: je Land ein Farbton aus der Landfarbe, gemischt mit den übrigen
+    // Theme-Farben (Nachbarländer verschieden wie bei „Politisch“).
+    pencilTones: artPigments(t).map(c => mixHex(t.land, c, 0.4)),
+    waterTones: artPigments(t).map(c => mixHex(t.land, c, 0.3)),
+    waterEdges: artPigments(t).map(c => mixHex(mixHex(t.land, c, 0.3), t.border, 0.45)),
+    pencilLine: rgba(t.border, dark ? 0.6 : 0.8),
+    oceanWash: mixHex(t.oceanBottom, t.border, 0.35),
     band: rgba(t.text, 0.025),
     bandLine: rgba(t.text, 0.05),
     city: t.accent,
@@ -1094,6 +1120,10 @@ function buildBaseLayer() {
   if (MAP_STYLE === 'waterlines') drawWaterlines(b);
   if (MAP_STYLE === 'dots') {
     drawDots(b);
+  } else if (MAP_STYLE === 'pencil') {
+    drawPencil(b);
+  } else if (MAP_STYLE === 'watercolor') {
+    drawWatercolor(b);
   } else {
     if (MAP_STYLE === 'political') {
       fillPolitical(b);
@@ -1137,12 +1167,18 @@ function baseShifts(min, max, margin = 0) {
 }
 
 // Hängt die Ringe, für die keep(k) gilt, an den aktuellen Pfad an (ohne Füllen oder Zeichnen).
-function traceRings(c, keep = () => true, margin = 0) {
+// jitter (CSS-Pixel) verschiebt jeden Punkt pseudozufällig für eine „handgezeichnete“ Linie;
+// der Versatz hängt nur von der Koordinate ab, gemeinsame Grenzen bleiben also deckungsgleich.
+function traceRings(c, keep = () => true, margin = 0, jitter = 0, salt = 0) {
   rings.forEach((r, k) => {
     if (!keep(k)) return;
     for (const s of baseShifts(ringBounds[k][0], ringBounds[k][1], margin)) {
       r.forEach(([lon, lat], i) => {
-        const x = baseX(lon + s), y = projY(lat);
+        let x = baseX(lon + s), y = projY(lat);
+        if (jitter) {
+          x += jitter * hashJitter(lon, lat, salt);
+          y += jitter * hashJitter(lon, lat, salt + 1);
+        }
         if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
       });
       c.closePath();
@@ -1236,6 +1272,277 @@ function drawDots(b) {
   }
   b.fillStyle = COLORS.landDot;
   b.fill();
+}
+
+// ---------- Kartenstile „Buntstift“ und „Aquarell“ ----------
+// Beide kommen ohne zusätzliche Daten aus. Alle Zufallswerte sind deterministisch (fester
+// Seed bzw. aus der Koordinate abgeleitet), damit die Karte bei jedem Neuaufbau gleich aussieht.
+// Bei voller Breite ist alles horizontal periodisch, damit die Grundkarte bei „Mittag in der
+// Mitte“ nahtlos umbricht.
+
+// Zufallsgenerator mit festem Seed (mulberry32), liefert Werte in [0, 1).
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Pseudozufall in [−1, 1) aus einer Koordinate; für alle ±360°-Kopien eines Punkts gleich.
+function hashJitter(lon, lat, salt) {
+  let h = Math.imul(Math.round(lon * 1000) ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= Math.imul(Math.round(lat * 1000) + salt * 7919, 0xc2b2ae35);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0x27d4eb2f);
+  h ^= h >>> 16;
+  return (h >>> 0) / 2147483648 - 1;
+}
+
+// Leere Zeichenebene in Größe der Basisebene, bereits auf CSS-Pixel skaliert.
+function scratchLayer() {
+  const layer = document.createElement('canvas');
+  layer.width = baseLayer.width;
+  layer.height = baseLayer.height;
+  const c = layer.getContext('2d');
+  c.scale(dpr, dpr);
+  return { layer, c };
+}
+
+// Weichzeichner für ctx.filter; die Filterlänge wird nicht mit der Transformation skaliert.
+const blurPx = r => `blur(${r * dpr}px)`;
+
+// Farbton-Index (0 … LAND_TONES−1) des Landes an einem Punkt, −1 im Meer. Die Länder werden
+// dazu offscreen in Rotstufen gefüllt und einmal ausgelesen.
+function toneLookup() {
+  const mask = document.createElement('canvas');
+  mask.width = cssW;
+  mask.height = cssH;
+  const m = mask.getContext('2d', { willReadFrequently: true });
+  for (let t = 0; t < LAND_TONES; t++) {
+    m.beginPath();
+    traceRings(m, k => ringTones[k] === t);
+    m.fillStyle = `rgb(${20 + t * 50}, 0, 0)`;
+    m.fill('evenodd');
+  }
+  const d = m.getImageData(0, 0, cssW, cssH).data;
+  return (x, y) => {
+    const i = (Math.floor(y) * cssW + Math.floor(x)) * 4;
+    if (d[i + 3] < 128) return -1;
+    return Math.max(0, Math.min(LAND_TONES - 1, Math.round((d[i] - 20) / 50)));
+  };
+}
+
+// Schraffur aus kurzen, annähernd parallelen Strichen an zufälligen Stellen. density = Striche
+// je 1000 px², len = mittlere Länge, angle = Richtung (Bogenmaß). toneAt(x, y) wählt die Farbe
+// aus colors (−1 = kein Strich). Striche nahe dem Rand werden bei voller Breite um ±Kartenbreite
+// wiederholt, damit die Schraffur nahtlos weiterläuft.
+function hatch(c, rnd, { density, len, angle, width, alpha, colors, toneAt = () => 0 }) {
+  const W = cssW, H = cssH;
+  const n = Math.round(W * H * density / 1000);
+  const offsets = wrapsAround() ? [-W, 0, W] : [0];
+  // Zwei Deckkraftstufen je Farbe, damit der Strich ungleichmäßig wirkt.
+  const paths = colors.map(() => [new Path2D(), new Path2D()]);
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * W, y = rnd() * H;
+    const l = len * (0.6 + 0.8 * rnd());
+    const a = angle + (rnd() - 0.5) * 0.3;
+    const soft = rnd() < 0.45 ? 1 : 0;
+    const t = toneAt(x, y);
+    if (t < 0) continue;
+    const dx = Math.cos(a) * l / 2, dy = Math.sin(a) * l / 2;
+    const p = paths[t][soft];
+    for (const off of offsets) {
+      const cx = x + off;
+      if (cx + Math.abs(dx) < 0 || cx - Math.abs(dx) > W) continue;
+      p.moveTo(cx - dx, y - dy);
+      p.lineTo(cx + dx, y + dy);
+    }
+  }
+  c.save();
+  c.lineCap = 'round';
+  c.lineWidth = width;
+  paths.forEach((pair, t) => pair.forEach((p, soft) => {
+    c.strokeStyle = colors[t];
+    c.globalAlpha = alpha * (soft ? 0.55 : 1);
+    c.stroke(p);
+  }));
+  c.restore();
+}
+
+// Feines Korn (Papierstruktur, Pigmentkörnung) als wiederholte Rauschkachel. Das Korn hat
+// keine Struktur, daher fällt die Kachelgrenze auch beim Umbrechen der Karte nicht auf.
+function drawGrain(b, alpha, seed) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 128;
+  const tc = tile.getContext('2d');
+  const img = tc.createImageData(128, 128);
+  const rnd = seededRandom(seed);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 128 + (rnd() + rnd() - 1) * 127;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  tc.putImageData(img, 0, 0);
+  b.save();
+  b.globalCompositeOperation = 'overlay';
+  b.globalAlpha = alpha;
+  b.fillStyle = b.createPattern(tile, 'repeat');
+  b.fillRect(0, 0, cssW, cssH);
+  b.restore();
+}
+
+// Weiches Wolkenrauschen (Value Noise, drei Oktaven) als Graustufenbild in Viertelauflösung.
+// cells = Zellen über die Kartenbreite; das Gitter ist horizontal periodisch.
+function cloudNoise(cells, seed) {
+  const w = Math.max(16, Math.ceil(cssW / 4)), h = Math.max(8, Math.ceil(cssH / 4));
+  const rnd = seededRandom(seed);
+  const octaves = [1, 2, 4].map(f => {
+    const nx = cells * f, ny = Math.ceil(nx * h / w) + 2;
+    return { nx, ny, g: Float32Array.from({ length: nx * ny }, rnd), amp: 1 / f };
+  });
+  const smooth = t => t * t * (3 - 2 * t);
+  const canvasN = document.createElement('canvas');
+  canvasN.width = w;
+  canvasN.height = h;
+  const cn = canvasN.getContext('2d');
+  const img = cn.createImageData(w, h);
+  const norm = octaves.reduce((s, o) => s + o.amp, 0);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (const { nx, ny, g, amp } of octaves) {
+        const fx = x / w * nx, fy = y / w * nx;
+        const i0 = Math.floor(fx), j0 = Math.min(ny - 2, Math.floor(fy));
+        const tx = smooth(fx - i0), ty = smooth(fy - j0);
+        const i1 = (i0 + 1) % nx;
+        const top = g[j0 * nx + i0] + (g[j0 * nx + i1] - g[j0 * nx + i0]) * tx;
+        const bot = g[(j0 + 1) * nx + i0] + (g[(j0 + 1) * nx + i1] - g[(j0 + 1) * nx + i0]) * tx;
+        v += (top + (bot - top) * ty) * amp;
+      }
+      const k = (y * w + x) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.round(v / norm * 255);
+      img.data[k + 3] = 255;
+    }
+  }
+  cn.putImageData(img, 0, 0);
+  return canvasN;
+}
+
+// Streifen im Meer entlang der Küste: paint(c) malt auf eine eigene Ebene, die dann auf einen
+// weich auslaufenden Saum der Breite width um die Küste beschnitten wird (ohne das Land).
+// soft = Weichzeichnung des Saums in CSS-Pixeln.
+function drawCoastBand(b, width, paint, soft = width / 3) {
+  const { layer, c } = scratchLayer();
+  paint(c);
+  c.globalCompositeOperation = 'destination-in';
+  c.globalAlpha = 1;
+  c.filter = blurPx(soft);
+  c.lineJoin = 'round';
+  c.lineWidth = width;
+  c.strokeStyle = '#000';
+  traceLand(c, width / VIEW.kx);
+  c.stroke();
+  c.filter = 'none';
+  c.globalCompositeOperation = 'destination-out';
+  traceLand(c);
+  c.fill('evenodd');
+  b.drawImage(layer, 0, 0, cssW, cssH);
+}
+
+// Kartenstil „Buntstift“: Papierkorn, schraffierter Küstensaum im Meer, jedes Land mit
+// Schraffur in seinem Buntstiftton (zwei Richtungen) und zweimal leicht versetzt
+// nachgezogene Umrisse.
+function drawPencil(b) {
+  const rnd = seededRandom(11);
+  drawCoastBand(b, 14, c => hatch(c, rnd, {
+    density: 55, len: 11, angle: -0.75, width: 1, alpha: 0.8, colors: [COLORS.oceanWash],
+  }));
+
+  b.beginPath();
+  traceRings(b, undefined, 0, 0.7, 1);
+  b.fillStyle = COLORS.land;
+  b.fill('evenodd');
+  b.save();
+  b.clip('evenodd');
+  const toneAt = toneLookup();
+  const colors = COLORS.pencilTones;
+  hatch(b, rnd, { density: 60, len: 12, angle: -0.75, width: 1.1, alpha: 0.6, colors, toneAt });
+  hatch(b, rnd, { density: 18, len: 9, angle: 0.35, width: 0.9, alpha: 0.4, colors, toneAt });
+  b.restore();
+
+  drawGrain(b, 0.12, 5);
+
+  b.save();
+  b.lineJoin = 'round';
+  b.strokeStyle = COLORS.pencilLine;
+  for (const [salt, width, alpha] of [[1, 0.9, 1], [3, 0.6, 0.5]]) {
+    b.beginPath();
+    traceRings(b, undefined, 0, 0.7, salt);
+    b.lineWidth = width;
+    b.globalAlpha = alpha;
+    b.stroke();
+  }
+  b.restore();
+}
+
+// Kartenstil „Aquarell“: wolkige Lasur im Meer mit dunklerem Saum an der Küste, Länder als
+// scharf, aber unruhig begrenzte Farbflächen in ihrem Aquarellton; an der Kante sammelt sich
+// das Pigment (dünne kräftige Linie, nach innen weich auslaufend), dazu ungleichmäßige
+// Deckkraft und feine Körnung.
+function drawWatercolor(b) {
+  b.save();
+  b.globalCompositeOperation = 'soft-light';
+  b.globalAlpha = 0.55;
+  b.drawImage(cloudNoise(8, 21), 0, 0, cssW, cssH);
+  b.restore();
+  drawCoastBand(b, 8, c => {
+    c.fillStyle = COLORS.oceanWash;
+    c.globalAlpha = 0.65;
+    c.fillRect(0, 0, cssW, cssH);
+  }, 1.5);
+
+  const { layer, c } = scratchLayer();
+  c.lineJoin = 'round';
+  for (let t = 0; t < LAND_TONES; t++) {
+    c.beginPath();
+    traceRings(c, k => ringTones[k] === t, 0, 0.8, 7);
+    // Scharf begrenzte Farbfläche; der unruhige Umriss kommt allein aus dem Versatz der Punkte.
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 0.92;
+    c.filter = 'none';
+    c.fillStyle = COLORS.waterTones[t];
+    c.fill('evenodd');
+    // Farbrand nur auf bereits bemalter Fläche: außen scharf, weil source-atop an der Kante
+    // der Fläche abschneidet, nach innen weich auslaufend …
+    c.globalCompositeOperation = 'source-atop';
+    c.strokeStyle = COLORS.waterEdges[t];
+    c.globalAlpha = 0.35;
+    c.filter = blurPx(0.6);
+    c.lineWidth = 3;
+    c.stroke();
+    // … und direkt an der Kante eine dünne, kräftige Pigmentlinie.
+    c.globalAlpha = 0.85;
+    c.filter = 'none';
+    c.lineWidth = 1;
+    c.stroke();
+  }
+  c.filter = 'none';
+  b.drawImage(layer, 0, 0, cssW, cssH);
+
+  // Ungleichmäßiger Farbauftrag im Land
+  b.save();
+  b.beginPath();
+  traceRings(b, undefined, 0, 0.8, 7);
+  b.clip('evenodd');
+  b.globalCompositeOperation = 'soft-light';
+  b.globalAlpha = 0.5;
+  b.drawImage(cloudNoise(36, 33), 0, 0, cssW, cssH);
+  b.restore();
+
+  drawGrain(b, 0.09, 9);
 }
 
 // Rasterbilder der Kartenstile „Relief“ und „Satellit“ (auf 84° N … 60° S zugeschnitten).
