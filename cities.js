@@ -198,7 +198,7 @@ const VOLCANO_VEIS = [0, 1, 2, 3, 4];
 const validVolcanoVei = v => (VOLCANO_VEIS.includes(v) ? v : DEFAULT_SETTINGS.volcanoMinVei);
 
 // Kartenstile für die Basisebene (Zeichnung in app.js, Namen über tr('mapStyle.<id>')).
-const MAP_STYLES = ['flat', 'relief', 'political', 'dots', 'waterlines', 'satellite'];
+const MAP_STYLES = ['flat', 'relief', 'political', 'dots', 'waterlines', 'pencil', 'watercolor', 'satellite'];
 const validMapStyle = s => (MAP_STYLES.includes(s) ? s : DEFAULT_SETTINGS.mapStyle);
 
 // Abdunklung der Nacht in Prozent der Nachtintensität des Themes (100 = wie vom Theme vorgegeben).
