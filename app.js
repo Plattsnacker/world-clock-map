@@ -32,9 +32,26 @@ let weatherLoadedAt = 0;
 const LAND_TONES = 5;    // Abstufungen der Landfarbe im Stil „Politisch“
 // Fünf „Pigmente“ (eins je Farbton, LAND_TONES) für Buntstift und Aquarell, aus den Theme-Farben.
 const artPigments = t => [t.border, t.accent, t.local, t.sun, mixHex(t.accent, t.sun, 0.5)];
+const DOT_MIN_CONTRAST = 1.8;   // Mindestkontrast der Punkte zum Meer im Stil „Punktraster“
 
 // Canvas-Farben, abgeleitet aus dem aktiven Theme (themes.js).
 let COLORS = canvasColors(resolveTheme(DEFAULT_THEME_STATE));
+
+// Kontrastverhältnis zweier Farben (1 = gleich hell, 21 = Schwarz auf Weiß).
+function contrastRatio(a, b) {
+  const la = luminance(a), lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+// Punktfarbe fürs Punktraster: Landfarbe, schrittweise stärker zur Grenzfarbe gemischt, bis
+// sich die Punkte deutlich vom Meer abheben. Bei hellem Land (Themes „Hell“, „Atlas“, „Rosé“)
+// wären sie sonst fast so hell wie das Meer; dunkle Themes bleiben bei 30 %.
+function dotColor(t) {
+  const ocean = mixHex(t.oceanTop, t.oceanBottom, 0.5);
+  let f = 0.3;
+  while (f < 1 && contrastRatio(mixHex(t.land, t.border, f), ocean) < DOT_MIN_CONTRAST) f += 0.05;
+  return mixHex(t.land, t.border, Math.min(1, f));
+}
 
 function canvasColors(t) {
   const dark = luminance(t.bg) < 0.4;
@@ -45,7 +62,7 @@ function canvasColors(t) {
     border: rgba(t.border, dark ? 0.25 : 0.45),
     coast: t.border,                  // Wasserlinien; Deckkraft je Linie über coastAlpha
     coastAlpha: dark ? 0.5 : 0.7,
-    landDot: mixHex(t.land, t.border, 0.3), // Punktraster: etwas kräftiger als die Landfläche
+    landDot: dotColor(t),             // Punktraster
     // Politisch: Landfarbe schrittweise zur Grenzfarbe gemischt; helles Land braucht
     // stärkere Schritte, damit die Abstufungen sichtbar bleiben.
     landTones: Array.from({ length: LAND_TONES }, (_, i) =>
