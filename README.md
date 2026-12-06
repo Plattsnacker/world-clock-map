@@ -27,6 +27,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 - **Landesflaggen (optional)**: Links neben dem Ortsnamen steht die Flagge des zugehörigen Landes. Für eigene Städte lässt sich das Land beim Anlegen auswählen.
 - **Arbeitszeit (optional)**: Städte, in denen gerade übliche Bürozeit ist (werktags 9–17 Uhr Ortszeit), bekommen eine grüne Aktentasche neben der Uhrzeit; der Tooltip der Stadt sagt, ob dort gerade Arbeitszeit ist. In Ländern mit Wochenende am Freitag und Samstag (z. B. Saudi-Arabien, Israel, Ägypten) zählen Sonntag bis Donnerstag als Werktage, in Iran und Afghanistan Samstag bis Mittwoch. Feiertage werden nicht berücksichtigt.
 - **Aktuelles Wetter (optional)**: Neben der Uhrzeit jeder Stadt stehen die aktuelle Temperatur (wahlweise in °C oder °F) und ein kleines Wettersymbol (klar, teils bewölkt, bewölkt, Nebel, Regen, Schnee, Gewitter; nachts mit Mond). Die Symbole übernehmen die Farben des aktiven Themes.
+- **Luftqualität (optional)**: Hinter Uhrzeit und Temperatur jeder Stadt zeigt ein rundes Symbol mit Windlinien die aktuelle Luftqualität nach dem Europäischen Luftqualitätsindex (EAQI) in sechs Stufen: türkis gut, grün ziemlich gut, gelb mäßig, rot schlecht, dunkelrot sehr schlecht, violett extrem schlecht. Der Tooltip der Stadt nennt Stufe, Indexwert und Feinstaub (PM2,5 in µg/m³). Die Werte stammen aus den Modellen des Copernicus-Atmosphärendienstes (CAMS), bereitgestellt über [Open-Meteo](https://open-meteo.com/), alle 30 Minuten aktualisiert.
 - **Eigene Zeitzone hervorgehoben**: Städte in deiner Zeitzone und der passende Zeitzonen-Streifen sind orange markiert.
 - **Zeitzonenleiste**: Unter der Karte steht für jede Zone von UTC−12 bis UTC+12 die aktuelle Uhrzeit.
 - **Kopfzeile**: Lokale Uhrzeit mit Sekunden, Datum, Zeitzonenname und UTC-Versatz.
@@ -37,7 +38,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
   - Abdunklung der Nacht: Schieberegler von 0 % (keine Abdunklung) bis 200 % der Nachtintensität des Themes, mit Mini-Vorschau im aktuellen Theme; 100 % (Standard) entspricht der bisherigen Darstellung, Doppelklick setzt den Regler zurück
   - Kartenausschnitt: Vorgaben (ganze Welt, Kontinente, Naher Osten, Atlantik, Pazifik) oder eigener Rahmen auf einer Mini-Weltkarte – aufziehen, verschieben, mit dem Mausrad bzw. Plus/Minus zoomen, mit Pfeiltasten verschieben; „Mittag in der Mitte“ wirkt nur bei voller Kartenbreite
   - Auswahl aus 110 Städten, gruppiert nach Regionen (Nordamerika, Mittel- & Südamerika, Europa, Afrika, Asien, Ozeanien)
-  - Sonne, Mond, Planeten, ISS, Tiangong, Hubble, Erdbeben und Vulkanausbrüche (jeweils mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit und Wetteranzeige einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
+  - Sonne, Mond, Planeten, ISS, Tiangong, Hubble, Erdbeben und Vulkanausbrüche (jeweils mit Mindeststärke), Polarlichter, Wirbelstürme, „Mittag in der Mitte“, Gradnetz, Landesflaggen, Arbeitszeit, Wetteranzeige und Luftqualität einzeln ein- und ausschalten (Sonne und Mond sind standardmäßig an)
   - Uhrzeitformat: 24 Stunden (Standard) oder 12 Stunden mit AM/PM; gilt für Kopfzeile, Städte, Zeitzonenleiste und Sonnenzeiten
   - Temperatureinheit: °C (Standard) oder °F
   - Sprache: Deutsch (Standard), Dänisch, Englisch, Französisch, Italienisch, Kroatisch, Niederländisch, Plattdeutsch, Schwedisch oder Spanisch; gilt für alle Texte auf Karte und Einstellungsseite, offene Tabs wechseln sofort. Ortsnamen stehen unabhängig davon in der jeweiligen Landessprache (z. B. „Lisboa“, „København“, „Ciudad de México“), bei nicht-lateinischer Schrift auf Englisch (z. B. „Tokyo“, „Moscow“, „Cairo“). Ländernamen, Datum und Wochentage folgen der gewählten Sprache (bei Plattdeutsch stehen Ländernamen auf Hochdeutsch).
@@ -93,12 +94,14 @@ Die Add-on-ID `weltzeit-karte@plattsnacker` ist im Manifest fest eingetragen. Oh
 
 | Berechtigung | Zweck |
 | --- | --- |
-| `storage` | Speichert die Städteauswahl, eigene Städte und Einstellungen in `chrome.storage.sync`. Mit aktivierter Chrome- bzw. Firefox-Synchronisierung sind sie auf allen deinen Geräten verfügbar. Wetterdaten, Bahndaten (ISS, Tiangong, Hubble), Erdbeben- und Vulkandaten, die Polarlicht-Vorhersage und die Wirbelsturmdaten werden in `chrome.storage.local` zwischengespeichert. |
+| `storage` | Speichert die Städteauswahl, eigene Städte und Einstellungen in `chrome.storage.sync`. Mit aktivierter Chrome- bzw. Firefox-Synchronisierung sind sie auf allen deinen Geräten verfügbar. Wetter- und Luftqualitätsdaten, Bahndaten (ISS, Tiangong, Hubble), Erdbeben- und Vulkandaten, die Polarlicht-Vorhersage und die Wirbelsturmdaten werden in `chrome.storage.local` zwischengespeichert. |
 | `https://webservices.volcano.si.edu/*` (optional) | Wird erst beim Einschalten der Vulkananzeige angefragt. Der Datendienst des Global Volcanism Program erlaubt keine Anfragen von fremder Herkunft (CORS), deshalb braucht die Erweiterung dafür eine Host-Berechtigung. Wird sie abgelehnt, bleibt die Anzeige aus. |
 
-Kartendaten, Städtekatalog und Berechnungen sind vollständig lokal. Solange Wetter, Raumstationen und Teleskope, Erdbeben, Vulkane, Polarlichter und Wirbelstürme ausgeschaltet sind (Standard), lädt die Erweiterung nichts aus dem Internet und sendet keine Daten.
+Kartendaten, Städtekatalog und Berechnungen sind vollständig lokal. Solange Wetter, Luftqualität, Raumstationen und Teleskope, Erdbeben, Vulkane, Polarlichter und Wirbelstürme ausgeschaltet sind (Standard), lädt die Erweiterung nichts aus dem Internet und sendet keine Daten.
 
 Mit eingeschalteter Wetteranzeige werden die Koordinaten der ausgewählten Städte (auf zwei Nachkommastellen gerundet) an die freie Wetter-API von [Open-Meteo](https://open-meteo.com/) gesendet. Es werden weder dein eigener Standort noch andere persönliche Daten übertragen, und es ist kein API-Schlüssel nötig. Die Ergebnisse werden 15 Minuten lang zwischengespeichert, damit nicht jeder neue Tab eine Anfrage auslöst. Die kostenlose Nutzung von Open-Meteo ist auf nicht-kommerzielle Zwecke beschränkt.
+
+Mit eingeschalteter Luftqualitätsanzeige werden ebenso die Koordinaten der ausgewählten Städte (auf zwei Nachkommastellen gerundet) an die freie Luftqualitäts-API von [Open-Meteo](https://open-meteo.com/) gesendet, ohne eigenen Standort, persönliche Daten oder API-Schlüssel. Die Ergebnisse werden 30 Minuten lang zwischengespeichert.
 
 Für jedes eingeschaltete Objekt (ISS, Tiangong, Hubble) lädt die Erweiterung höchstens alle 6 Stunden dessen aktuelle Bahnelemente (TLE) von [CelesTrak](https://celestrak.org/). Die Anfragen sind für alle Nutzer gleich und enthalten keine Daten über dich oder deine Städte. Die Positionen werden daraus lokal berechnet.
 
@@ -125,6 +128,7 @@ weltkarte/
 ├── i18n.js                    Übersetzungen (da, de, en, es, fr, hr, it, nds, nl, sv) und Hilfsfunktionen für die Sprachumschaltung
 ├── cities.js                  Gemeinsam genutzt: Städtekatalog, Standardauswahl, Speicherzugriff, Flaggen-Hilfen
 ├── weather.js                 Wetterdaten von Open-Meteo laden und cachen, Wettersymbole zeichnen
+├── airquality.js              Luftqualität (EAQI, PM2,5) von Open-Meteo laden und cachen, Luftqualitäts-Symbol zeichnen
 ├── planets.js                 Planetenpositionen (Merkur bis Pluto) aus JPL-Bahnelementen berechnen
 ├── satellites.js              Bahnelemente von ISS, Tiangong und Hubble von CelesTrak laden und cachen, Position und Bahnspur berechnen
 ├── storms.js                  Tropische Wirbelstürme von GDACS laden, auf Zugbahn, Vorhersage und Unsicherheitskegel reduzieren und cachen
@@ -153,6 +157,7 @@ weltkarte/
 - **Aktualisierung**: Die Uhr in der Kopfzeile läuft sekündlich, die Karte wird einmal pro Minute neu gezeichnet (mit eingeschalteter ISS, Tiangong oder Hubble alle 10 Sekunden) und zusätzlich, sobald der Tab wieder sichtbar wird.
 - **TopoJSON**: Wird ohne Bibliothek direkt in `app.js` dekodiert. Polygone, die die Datumsgrenze überqueren (z. B. Russland, Fidschi), werden „abgewickelt“ und versetzt doppelt gezeichnet.
 - **Wetter**: Alle Städte werden in einer einzigen Sammelanfrage an Open-Meteo abgefragt (`current=temperature_2m,weather_code,is_day`). Die WMO-Wettercodes werden auf sieben Symboltypen abgebildet, die direkt auf das Canvas gezeichnet werden. Open-Meteo erlaubt Anfragen von jeder Herkunft (CORS), deshalb braucht die Erweiterung keine zusätzliche Host-Berechtigung.
+- **Luftqualität**: Wie das Wetter in Sammelanfragen (je 50 Städte) an die Luftqualitäts-API von Open-Meteo (`air-quality-api.open-meteo.com`, `current=european_aqi,pm2_5`), die die Modelldaten von CAMS liefert und ebenfalls CORS erlaubt. Der Europäische Luftqualitätsindex wird auf sechs Stufen abgebildet (bis 20, 40, 60, 80, 100, darüber); die Symbolfarben sind fest und an die Farbskala der Europäischen Umweltagentur angelehnt, bei dunklen Themes aufgehellt.
 - **Mond**: Position und Phase werden mit den Hauptstörungstermen der Mondbahn (nach Meeus) berechnet, genau auf etwa ein Grad. Die Phase ergibt sich aus der Elongation zwischen Mond und Sonne.
 - **ISS, Tiangong, Hubble**: Aus den Bahnelementen (Two-Line Elements) wird die Position lokal berechnet (NORAD-Nummern 25544, 48274 für das Tiangong-Kernmodul Tianhe, 20580): Kepler-Bahn mit den säkularen Störungen durch die Erdabplattung (J2) und dem Bahnabfall durch die Restatmosphäre, Umrechnung in geografische Koordinaten über die Sternzeit und das WGS84-Ellipsoid. Mit frischen Bahnelementen liegt die Abweichung zu einer vollständigen SGP4-Rechnung bei wenigen bis einigen zehn Kilometern, auf der Karte weniger als ein Pixel bis wenige Pixel. CelesTrak erlaubt Anfragen von jeder Herkunft (CORS), eine Host-Berechtigung ist nicht nötig.
 - **Vulkane**: Abgefragt wird der WFS-Dienst des Global Volcanism Program (Ebene `GVP-VOTW:E3WebApp_Eruptions1960`, Filter `ContinuingEruption='True'`), der je Ausbruch Position, Beginn und den höchsten bisher erreichten VEI liefert. Der Dienst sendet keine CORS-Header; die optionale Host-Berechtigung fragt die Einstellungsseite beim Einschalten über `chrome.permissions.request()` an.
@@ -178,7 +183,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.26.0
+1.27.0
 
 ## Lizenz
 

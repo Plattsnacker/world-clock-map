@@ -5,6 +5,7 @@
 // Wird beim Start und bei Änderungen in den Einstellungen aus dem Speicher geladen (cities.js).
 let CITIES = resolveCities(DEFAULT_SETTINGS);
 let SHOW_WEATHER = DEFAULT_SETTINGS.showWeather;
+let SHOW_AIR = DEFAULT_SETTINGS.showAirQuality;
 let SHOW_SUN = DEFAULT_SETTINGS.showSun;
 let SHOW_MOON = DEFAULT_SETTINGS.showMoon;
 let SHOW_PLANETS = DEFAULT_SETTINGS.showPlanets;
@@ -28,6 +29,8 @@ let NIGHT_SHADE = DEFAULT_SETTINGS.nightShade;
 let MAP_VIEW = validMapView(DEFAULT_SETTINGS.mapView);   // gewählter Ausschnitt
 let weather = new Map();   // weatherKey(city) -> { temp, code, day } (weather.js)
 let weatherLoadedAt = 0;
+let airQuality = new Map();   // weatherKey(city) -> { aqi, pm25 } (airquality.js)
+let airLoadedAt = 0;
 
 const LAND_TONES = 5;    // Abstufungen der Landfarbe im Stil „Politisch“
 // Fünf „Pigmente“ (eins je Farbton, LAND_TONES) für Buntstift und Aquarell, aus den Theme-Farben.
@@ -102,6 +105,13 @@ function canvasColors(t) {
       bolt: t.local,
     },
     labelTemp: mixHex(t.muted, t.text, 0.55),
+    // Luftqualität: feste Ampelfarben je EAQI-Stufe (angelehnt an die Europäische Umweltagentur),
+    // für dunkle Themes aufgehellt. Die Windlinien im Symbol haben die Label-Farbe.
+    air: dark
+      ? { good: '#50f0e6', fair: '#50ccaa', moderate: '#f0e641', poor: '#ff5050', veryPoor: '#e0306e', extremelyPoor: '#b45ad2' }
+      : { good: '#1fb8ad', fair: '#2fa47f', moderate: '#d9bf00', poor: '#e03131', veryPoor: '#960032', extremelyPoor: '#7d2181' },
+    airCutout: t.label,
+    airRim: rgba(t.text, dark ? 0.35 : 0.3),
     // Raumstationen und Teleskope: ISS in Theme-Farben, Tiangong (rosé) und Hubble (violett)
     // in festen Farben, damit sich die Bahnspuren unterscheiden lassen.
     sat: {
@@ -146,6 +156,15 @@ async function refreshWeather() {
   if (!SHOW_WEATHER || !CITIES.length) return;
   weatherLoadedAt = Date.now();
   weather = await fetchWeather(CITIES);
+  render(new Date());
+}
+
+// ---------- Luftqualität ----------
+
+async function refreshAirQuality() {
+  if (!SHOW_AIR || !CITIES.length) return;
+  airLoadedAt = Date.now();
+  airQuality = await fetchAirQuality(CITIES);
   render(new Date());
 }
 
@@ -871,6 +890,11 @@ function cityTooltipLines(c, now) {
   const p = SHOW_AURORA ? auroraAt(aurora, c.lat, c.lon) : 0;
   if (p > 0) lines.push(tr('aurora.city', { p }));
   if (SHOW_WORK) lines.push(tr(isWorkTime(c, now) ? 'work.now' : 'work.off'));
+  const air = SHOW_AIR ? airQuality.get(weatherKey(c)) : null;
+  if (air) {
+    lines.push(tr('air.line', { level: tr('air.' + airLevel(air.aqi)), v: Math.round(air.aqi) }));
+    if (air.pm25 != null) lines.push(tr('air.pm25', { v: formatNumber(air.pm25, 1) }));
+  }
   return lines;
 }
 
@@ -1934,7 +1958,8 @@ function drawCities(now, localOff) {
     const wx = SHOW_WEATHER ? weather.get(weatherKey(c)) : null;
     const flag = SHOW_FLAGS ? flagImage(c.country) : null;
     const work = SHOW_WORK && isWorkTime(c, now);
-    return { c, x, y, isLocal, name, time: timeIn(c.tz, now), wx, flag, work };
+    const air = SHOW_AIR ? airQuality.get(weatherKey(c)) : null;
+    return { c, x, y, isLocal, name, time: timeIn(c.tz, now), wx, flag, work, air };
   });
 
   // Flagge im Seitenverhältnis 4:3, so hoch wie die Großbuchstaben des Namens.
@@ -1947,6 +1972,8 @@ function drawCities(now, localOff) {
   const tempFont = `${tempSize}px "Segoe UI", system-ui, sans-serif`;
   const workSize = Math.round(timeSize * 0.8);
   const workGap = 6;
+  const airSize = Math.round(timeSize * 1.05);
+  const airGap = 6;
 
   for (const it of items) {
     ctx.font = `${nameSize}px "Segoe UI", system-ui, sans-serif`;
@@ -1960,7 +1987,8 @@ function drawCities(now, localOff) {
       ctx.font = tempFont;
       wWeather = 8 + iconSize + 3 + ctx.measureText(it.temp).width;
     }
-    const w = Math.max(wName, wTime + wWork + wWeather) + padX * 2;
+    const wAir = it.air ? airGap + airSize : 0;
+    const w = Math.max(wName, wTime + wWork + wWeather + wAir) + padX * 2;
     const h = nameSize + timeSize + gap + padY * 2;
 
     const { x, y } = it;
@@ -2049,6 +2077,13 @@ function drawCities(now, localOff) {
       ctx.textBaseline = 'top';
     }
 
+    // Luftqualität hinter Uhrzeit, Aktentasche und Wetter
+    if (it.air) {
+      const ax = box.x + padX + wTime + wWork + wWeather + airGap;
+      const ay = rowY + (timeSize - airSize) / 2 + 1;
+      drawAirIcon(ctx, ax, ay, airSize, COLORS.air[airLevel(it.air.aqi)], COLORS.airCutout, COLORS.airRim);
+    }
+
     // Punkt
     ctx.fillStyle = accent;
     ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
@@ -2131,6 +2166,7 @@ function tick() {
     lastSlot = slot;
     render(now);
     if (SHOW_WEATHER && now.getTime() - weatherLoadedAt > WEATHER_TTL) refreshWeather();
+    if (SHOW_AIR && now.getTime() - airLoadedAt > AIR_TTL) refreshAirQuality();
     for (const sat of SATELLITES) {
       if (SHOW_SAT[sat.id] && now.getTime() - sats[sat.id].loadedAt > TLE_TTL) refreshSat(sat);
     }
@@ -2149,6 +2185,7 @@ function tick() {
   if (settings.lang !== LANG) { setLanguage(settings.lang); applyI18n(); updateHeader(new Date()); }
   CITIES = resolveCities(settings);
   SHOW_WEATHER = settings.showWeather;
+  SHOW_AIR = settings.showAirQuality;
   SHOW_SUN = settings.showSun;
   SHOW_MOON = settings.showMoon;
   SHOW_PLANETS = settings.showPlanets;
@@ -2172,6 +2209,7 @@ function tick() {
   setTheme(themeState);
   resize();
   refreshWeather();
+  refreshAirQuality();
   refreshSats();
   refreshQuakes();
   refreshVolcanoes();
@@ -2184,6 +2222,7 @@ function tick() {
     if (s.lang !== LANG) { setLanguage(s.lang); applyI18n(); }
     CITIES = resolveCities(s);
     SHOW_WEATHER = s.showWeather;
+    SHOW_AIR = s.showAirQuality;
     SHOW_SUN = s.showSun;
     SHOW_MOON = s.showMoon;
     SHOW_PLANETS = s.showPlanets;
@@ -2211,6 +2250,7 @@ function tick() {
     else if (styleChanged) buildBaseLayer();
     if (!viewChanged) render(new Date());
     refreshWeather();   // holt nur fehlende/veraltete Städte nach (Cache)
+    refreshAirQuality();
     refreshSats(true);   // nur eingeschaltete Objekte ohne Bahnelemente
     // Neu laden beim Einschalten oder wenn die Mindeststärke einen anderen Feed braucht.
     if (SHOW_QUAKES && (!quakesLoaded || quakeFeedLoaded !== quakeFeed(QUAKE_MIN_MAG))) refreshQuakes();
