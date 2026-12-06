@@ -27,6 +27,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Country flags (optional)**: The flag of the corresponding country is shown to the left of the place name. For custom cities, the country can be chosen when adding them.
 - **Working hours (optional)**: Cities where it is currently usual office time (weekdays 9 am–5 pm local time) get a green briefcase next to the time; the city tooltip says whether it is currently working hours there. In countries with a Friday–Saturday weekend (e.g. Saudi Arabia, Israel, Egypt), Sunday to Thursday count as working days, in Iran and Afghanistan Saturday to Wednesday. Public holidays are not taken into account.
 - **Current weather (optional)**: Next to each city's time, the current temperature (in °C or °F) and a small weather icon are shown (clear, partly cloudy, cloudy, fog, rain, snow, thunderstorm; with a moon at night). The icons adopt the colours of the active theme.
+- **Air quality (optional)**: After each city's time and temperature, a round icon with wind lines shows the current air quality according to the European Air Quality Index (EAQI) in six levels: turquoise good, green fair, yellow moderate, red poor, dark red very poor, purple extremely poor. The city tooltip shows the level, index value and fine particulate matter (PM2.5 in µg/m³). The values come from the models of the Copernicus Atmosphere Monitoring Service (CAMS), provided via [Open-Meteo](https://open-meteo.com/), updated every 30 minutes.
 - **Your own time zone highlighted**: Cities in your time zone and the matching time zone band are marked in orange.
 - **Time zone bar**: Below the map, the current time is shown for every zone from UTC−12 to UTC+12.
 - **Header**: Local time with seconds, date, time zone name and UTC offset.
@@ -37,7 +38,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Night darkness: slider from 0 % (no darkening) to 200 % of the theme's night intensity, with a mini preview in the current theme; 100 % (default) matches the previous look, double-click resets the slider
   - Map section: presets (whole world, continents, Middle East, Atlantic, Pacific) or a custom frame on a mini world map – drag it out, move it, zoom with the mouse wheel or plus/minus, move with the arrow keys; "Noon in the centre" only applies at full map width
   - Choice of 110 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
-  - Sun, moon, planets, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours and weather display can each be switched on and off (sun and moon are on by default)
+  - Sun, moon, planets, ISS, Tiangong, Hubble, earthquakes and volcanic eruptions (each with minimum strength), aurora, tropical cyclones, "Noon in the centre", grid, country flags, working hours, weather display and air quality can each be switched on and off (sun and moon are on by default)
   - Time format: 24 hours (default) or 12 hours with AM/PM; applies to the header, cities, time zone bar and sun times
   - Temperature unit: °C (default) or °F
   - Language: German (default), Croatian, Danish, Dutch, English, French, Italian, Low German, Spanish or Swedish; applies to all texts on the map and the settings page, and open tabs switch immediately. Place names are always shown in the local language (e.g. "Lisboa", "København", "Ciudad de México"), or in English for non-Latin scripts (e.g. "Tokyo", "Moscow", "Cairo"). Country names, dates and weekdays follow the selected language (with Low German, country names are in standard German).
@@ -93,12 +94,14 @@ The add-on ID `weltzeit-karte@plattsnacker` is fixed in the manifest. Without a 
 
 | Permission | Purpose |
 | --- | --- |
-| `storage` | Stores the city selection, custom cities and settings in `chrome.storage.sync`. With Chrome or Firefox sync enabled, they are available on all your devices. Weather data, orbital data (ISS, Tiangong, Hubble), earthquake and volcano data, the aurora forecast and the tropical cyclone data are cached in `chrome.storage.local`. |
+| `storage` | Stores the city selection, custom cities and settings in `chrome.storage.sync`. With Chrome or Firefox sync enabled, they are available on all your devices. Weather and air quality data, orbital data (ISS, Tiangong, Hubble), earthquake and volcano data, the aurora forecast and the tropical cyclone data are cached in `chrome.storage.local`. |
 | `https://webservices.volcano.si.edu/*` (optional) | Only requested when you switch on the volcano display. The Global Volcanism Program's data service does not allow cross-origin requests (CORS), so the extension needs a host permission for it. If you decline, the display stays off. |
 
-Map data, the city catalogue and all calculations are entirely local. As long as weather, space stations and telescopes, earthquakes, volcanoes, aurora and tropical cyclones are switched off (the default), the extension does not download anything from the internet and does not send any data.
+Map data, the city catalogue and all calculations are entirely local. As long as weather, air quality, space stations and telescopes, earthquakes, volcanoes, aurora and tropical cyclones are switched off (the default), the extension does not download anything from the internet and does not send any data.
 
 With the weather display switched on, the coordinates of the selected cities (rounded to two decimal places) are sent to the free weather API of [Open-Meteo](https://open-meteo.com/). Neither your own location nor any other personal data is transmitted, and no API key is required. The results are cached for 15 minutes so that not every new tab triggers a request. Free use of Open-Meteo is limited to non-commercial purposes.
+
+With the air quality display switched on, the coordinates of the selected cities (rounded to two decimal places) are likewise sent to the free air quality API of [Open-Meteo](https://open-meteo.com/), without your own location, personal data or an API key. The results are cached for 30 minutes.
 
 For each object switched on (ISS, Tiangong, Hubble), the extension downloads its current orbital elements (TLE) from [CelesTrak](https://celestrak.org/) at most every 6 hours. The requests are the same for all users and contain no data about you or your cities. The positions are calculated locally from them.
 
@@ -125,6 +128,7 @@ weltkarte/
 ├── i18n.js                    Translations (da, de, en, es, fr, hr, it, nds, nl, sv) and helper functions for switching languages
 ├── cities.js                  Shared: city catalogue, default selection, storage access, flag helpers
 ├── weather.js                 Load and cache weather data from Open-Meteo, draw weather icons
+├── airquality.js              Load and cache air quality (EAQI, PM2.5) from Open-Meteo, draw the air quality icon
 ├── planets.js                 Compute planet positions (Mercury to Pluto) from JPL orbital elements
 ├── satellites.js              Load and cache orbital elements of ISS, Tiangong and Hubble from CelesTrak, compute position and ground track
 ├── storms.js                  Load tropical cyclones from GDACS, reduce them to track, forecast and cone of uncertainty, and cache them
@@ -153,6 +157,7 @@ weltkarte/
 - **Updates**: The clock in the header ticks every second; the map is redrawn once a minute (every 10 seconds with the ISS, Tiangong or Hubble switched on) and additionally whenever the tab becomes visible again.
 - **TopoJSON**: Decoded directly in `app.js` without a library. Polygons that cross the date line (e.g. Russia, Fiji) are "unwrapped" and drawn twice with an offset.
 - **Weather**: All cities are queried in a single batch request to Open-Meteo (`current=temperature_2m,weather_code,is_day`). The WMO weather codes are mapped to seven icon types, which are drawn directly onto the canvas. Open-Meteo allows requests from any origin (CORS), so the extension does not need an additional host permission.
+- **Air quality**: Like the weather, queried in batch requests (50 cities each) to the Open-Meteo air quality API (`air-quality-api.open-meteo.com`, `current=european_aqi,pm2_5`), which serves the CAMS model data and also allows CORS. The European Air Quality Index is mapped to six levels (up to 20, 40, 60, 80, 100, above); the icon colours are fixed and based on the European Environment Agency's colour scale, lightened for dark themes.
 - **Moon**: Position and phase are calculated using the main perturbation terms of the lunar orbit (after Meeus), accurate to about one degree. The phase results from the elongation between moon and sun.
 - **ISS, Tiangong, Hubble**: The position is calculated locally from the orbital elements (two-line elements; NORAD numbers 25544, 48274 for Tiangong's core module Tianhe, 20580): a Kepler orbit with the secular perturbations caused by the Earth's oblateness (J2) and the orbital decay caused by the residual atmosphere, converted to geographic coordinates via sidereal time and the WGS84 ellipsoid. With fresh orbital elements, the deviation from a full SGP4 calculation is a few to a few tens of kilometres, i.e. less than one pixel to a few pixels on the map. CelesTrak allows requests from any origin (CORS); no host permission is needed.
 - **Volcanoes**: The extension queries the Global Volcanism Program's WFS service (layer `GVP-VOTW:E3WebApp_Eruptions1960`, filter `ContinuingEruption='True'`), which returns position, start and the highest VEI reached so far for each eruption. The service sends no CORS headers; the settings page requests the optional host permission via `chrome.permissions.request()` when the display is switched on.
