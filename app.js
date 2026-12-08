@@ -82,6 +82,7 @@ function canvasColors(t) {
     city: t.accent,
     local: t.local,
     localBand: rgba(t.local, 0.07),
+    otherDay: rgba(t.text, dark ? 0.09 : 0.12),
     sun: t.sun,
     sunGlow: rgba(t.sun, 0.55),
     sunGlowEnd: rgba(t.sun, 0),
@@ -944,6 +945,10 @@ const weekdayIn = (tz, d) => {
 };
 const dayKeyIn = (tz, d) =>
   new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: tz }).format(d);
+// Datumsabstand der nominellen Zone UTC+o zum eigenen Datum in Tagen (−1 = noch gestern, +1 = schon morgen).
+const zoneDayDiff = (now, o) =>
+  Math.floor((now.getTime() + o * 3600000) / 86400000) -
+  Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
 
 function offsetLabel(hours) {
   if (hours === 0) return 'UTC';
@@ -1781,6 +1786,23 @@ function render(now) {
   updateLegend();
 }
 
+let otherDayShown = false;   // ist eine Zone mit anderem Datum sichtbar (für die Legende)?
+
+// Schraffur für Zonen mit anderem Datum: diagonale Linien, nahtlos kachelbar (8 × 8 CSS-Pixel).
+function otherDayPattern() {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 8;
+  const t = tile.getContext('2d');
+  t.strokeStyle = COLORS.otherDay;
+  t.lineWidth = 1;
+  t.beginPath();
+  t.moveTo(0, 8); t.lineTo(8, 0);
+  t.moveTo(-1, 1); t.lineTo(1, -1);
+  t.moveTo(7, 9); t.lineTo(9, 7);
+  t.stroke();
+  return ctx.createPattern(tile, 'repeat');
+}
+
 function renderLayers(now) {
   const sun = sunPosition(now);
   // „Mittag in der Mitte“ nur bei voller Breite; ein Ausschnitt bleibt fest.
@@ -1809,6 +1831,18 @@ function renderLayers(now) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(nightLayer, 0, 0, cssW, cssH);
+
+  // Zonen, in denen ein anderes Datum gilt als bei dir, schraffiert (über der Nacht, damit
+  // die Schraffur auch auf der Nachtseite sichtbar bleibt)
+  otherDayShown = false;
+  ctx.fillStyle = otherDayPattern();
+  for (let o = -12; o <= 12; o++) {
+    if (!zoneDayDiff(now, o)) continue;
+    for (const [x0, x1] of lonSpans(Math.max(-180, o * 15 - 7.5), Math.min(180, o * 15 + 7.5))) {
+      ctx.fillRect(x0, 0, x1 - x0, cssH);
+      otherDayShown = true;
+    }
+  }
 
   renderAurora();
   renderGrid();
@@ -1928,6 +1962,7 @@ function updateLegend() {
   legendVolcano.querySelector('span').textContent = tr(visibleVolcanoes().length ? 'legend.volcano' : 'legend.volcanoNone');
   document.getElementById('legendAurora').hidden = !(SHOW_AURORA && aurora);
   document.getElementById('legendWork').hidden = !SHOW_WORK;
+  document.getElementById('legendOtherDay').hidden = !otherDayShown;
   const legendStorm = document.getElementById('legendStorm');
   legendStorm.hidden = !(SHOW_STORMS && stormsLoaded);
   legendStorm.querySelector('span').textContent = tr(storms.length ? 'legend.storm' : 'legend.stormNone');
@@ -2119,18 +2154,23 @@ function renderBands(now, localOff) {
     const w = x1 - x0;
     const cls = ['band'];
     if (o === roundedLocal) cls.push('local');
+    const t = new Date(now.getTime() + o * 3600000);
+    const otherDay = zoneDayDiff(now, o) !== 0;
+    if (otherDay) cls.push('other-day');
     if (w < bandW * 0.75) cls.push('edge');
     if (w < bandW * 0.99 && x0 < 0.5) cls.push('start');
     else if (w < bandW * 0.99 && x1 > cssW - 0.5) cls.push('end');
     let body = '';
     if (w >= bandW * 0.45) {
-      const t = new Date(now.getTime() + o * 3600000);
       const { time, period } = splitClock(
         formatter('utc', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(t), CLOCK);
       const label = Math.abs(o) === 12 ? (o > 0 ? '+12' : '−12') : offsetLabel(o).replace('UTC', '') || 'UTC';
-      body = `<div class="off">${label}</div><div class="time">${time}${period ? `<span class="ampm">${period}</span>` : ''}</div>`;
+      // Bei anderem Datum steht der Wochentag hinter dem Versatz, sofern der Abschnitt breit genug ist.
+      const wd = otherDay && w >= bandW * 0.75 ? ` <span class="wd">${weekdayIn('UTC', t)}</span>` : '';
+      body = `<div class="off">${label}${wd}</div><div class="time">${time}${period ? `<span class="ampm">${period}</span>` : ''}</div>`;
     }
-    return `<div class="${cls.join(' ')}" style="flex-grow:${w.toFixed(3)}" title="${offsetLabel(o)}">${body}</div>`;
+    const title = otherDay ? `${offsetLabel(o)} · ${weekdayIn('UTC', t)}` : offsetLabel(o);
+    return `<div class="${cls.join(' ')}" style="flex-grow:${w.toFixed(3)}" title="${title}">${body}</div>`;
   });
   bandsEl.innerHTML = html.join('');
 }
@@ -2140,6 +2180,7 @@ function renderBands(now, localOff) {
 const elTime = document.getElementById('localTime');
 const elDate = document.getElementById('localDate');
 const elZone = document.getElementById('localZone');
+const elWeek = document.getElementById('localWeek');
 
 function updateHeader(now) {
   const hh = String(now.getHours()).padStart(2, '0');
@@ -2152,6 +2193,19 @@ function updateHeader(now) {
     ? `${own.weekdays[now.getDay()]}, ${now.getDate()}. ${own.months[now.getMonth()]} ${now.getFullYear()}`
     : now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   elZone.textContent = `${LOCAL_TZ.replace(/_/g, ' ')} · ${offsetLabel(-now.getTimezoneOffset() / 60)}`;
+  elWeek.textContent = `${tr('header.week', { n: isoWeek(now) })} · ${tr('header.day', { n: dayOfYear(now) })}`;
+}
+
+// Kalenderwoche nach ISO 8601 (Woche mit dem ersten Donnerstag des Jahres ist KW 1).
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // Donnerstag derselben Woche
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}
+
+// Tag des Jahres, 1 … 366.
+function dayOfYear(d) {
+  return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 86400000 + 1;
 }
 
 // ---------- Start ----------

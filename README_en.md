@@ -29,8 +29,9 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Current weather (optional)**: Next to each city's time, the current temperature (in °C or °F) and a small weather icon are shown (clear, partly cloudy, cloudy, fog, rain, snow, thunderstorm; with a moon at night). The icons adopt the colours of the active theme.
 - **Air quality (optional)**: After each city's time and temperature, a round icon with wind lines shows the current air quality according to the European Air Quality Index (EAQI) in six levels: turquoise good, green fair, yellow moderate, red poor, dark red very poor, purple extremely poor. The city tooltip shows the level, index value and fine particulate matter (PM2.5 in µg/m³). The values come from the models of the Copernicus Atmosphere Monitoring Service (CAMS), provided via [Open-Meteo](https://open-meteo.com/), updated every 30 minutes.
 - **Your own time zone highlighted**: Cities in your time zone and the matching time zone band are marked in orange.
+- **Other date marked**: Time zone bands where it is already a different day than for you (already tomorrow or still yesterday) are finely hatched on the map and in the time zone bar. There the time zone bar also shows the weekday, and the legend explains the hatching.
 - **Time zone bar**: Below the map, the current time is shown for every zone from UTC−12 to UTC+12.
-- **Header**: Local time with seconds, date, time zone name and UTC offset.
+- **Header**: Local time with seconds, date with calendar week (ISO 8601) and day of the year, time zone name and UTC offset.
 - **Settings page**:
   - Twelve colour themes (Night, Light, Atlas, Ocean, Sunset, Terminal, Autumn, High contrast, Rosé, Neon, Golden, Meadow) with preview
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
@@ -163,6 +164,7 @@ weltkarte/
 - **Volcanoes**: The extension queries the Global Volcanism Program's WFS service (layer `GVP-VOTW:E3WebApp_Eruptions1960`, filter `ContinuingEruption='True'`), which returns position, start and the highest VEI reached so far for each eruption. The service sends no CORS headers; the settings page requests the optional host permission via `chrome.permissions.request()` when the display is switched on.
 - **Languages**: All texts live in `i18n.js` (object `STRINGS`, one block per language with the same keys). Static texts in the HTML pages carry `data-i18n` attributes; dynamic texts are fetched in code via `tr(key, params)`. If a key is missing, German is used. Dates, weekdays, decimal separators and country names come from `Intl` according to the language. The exception is Low German (`nds`): browsers do not support it and would fall back to their own language. It therefore uses `de-DE` as its locale, and weekdays and months are defined in `STRINGS.nds` (`date.weekdays`, `date.weekdaysShort`, `date.months`).
 - **Time zones**: All times come from the browser's time zone database via `Intl.DateTimeFormat`. Daylight saving time is therefore taken into account automatically.
+- **Other date**: For each nominal time zone band (UTC−12 to UTC+12), the day number since 1970 in UTC+n is compared with your own local time. If it differs, the code draws a tileable hatch (8 × 8 pixels, theme text colour) over the band after the night shade, so it stays visible on the night side too. Half-hour time zones such as India count with their exact local time.
 - **Local testing**: `newtab.html` and `options.html` can also be opened via a simple local web server without an extension context. The settings are then stored in `localStorage`. Opening them directly via `file://` does not work, because the browser then blocks `fetch()` for the map data.
 
   ```sh
