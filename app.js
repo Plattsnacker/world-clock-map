@@ -23,6 +23,8 @@ let VOLCANO_MIN_VEI = DEFAULT_SETTINGS.volcanoMinVei;
 let SHOW_AURORA = DEFAULT_SETTINGS.showAurora;
 let SHOW_GRID = DEFAULT_SETTINGS.showGrid;
 let SHOW_OTHER_DAY = DEFAULT_SETTINGS.showOtherDay;
+let SHOW_TWILIGHT = DEFAULT_SETTINGS.showTwilight;
+let SHOW_GOLDEN = DEFAULT_SETTINGS.showGoldenHour;
 let SHOW_WORK = DEFAULT_SETTINGS.showWorkHours;
 let SHOW_STORMS = DEFAULT_SETTINGS.showStorms;
 let MAP_STYLE = DEFAULT_SETTINGS.mapStyle;
@@ -84,6 +86,7 @@ function canvasColors(t) {
     local: t.local,
     localBand: rgba(t.local, 0.07),
     otherDay: rgba(t.text, dark ? 0.09 : 0.12),
+    twilight: [0.85, 0.65, 0.5].map(a => rgba(t.sun, dark ? a : a + 0.15)),   // −6°, −12°, −18°
     sun: t.sun,
     sunGlow: rgba(t.sun, 0.55),
     sunGlowEnd: rgba(t.sun, 0),
@@ -889,6 +892,8 @@ function cityTooltipLines(c, now) {
     lines.push(tr('sun.times', { rise: timeIn(c.tz, sun.rise), set: timeIn(c.tz, sun.set) }));
     lines.push(tr('sun.dayLength', { h: Math.floor(mins / 60), m: mins % 60 }));
   }
+  const phase = sunPhaseLine(c.lat, c.lon, now);
+  if (phase) lines.push(phase);
   const p = SHOW_AURORA ? auroraAt(aurora, c.lat, c.lon) : 0;
   if (p > 0) lines.push(tr('aurora.city', { p }));
   if (SHOW_WORK) lines.push(tr(isWorkTime(c, now) ? 'work.now' : 'work.off'));
@@ -1745,6 +1750,14 @@ const NIGHT_W = 720;
 const nightLayer = document.createElement('canvas');
 nightLayer.width = NIGHT_W;
 nightLayer.height = Math.round(NIGHT_W * LAT_RANGE / 360);
+// Goldene und Blaue Stunde (optional), gleiche Auflösung wie der Nachtschatten.
+const goldenLayer = document.createElement('canvas');
+
+// Goldene Stunde: Sonne zwischen 6° über und 4° unter dem Horizont; Blaue Stunde: 4° bis 6° darunter.
+// Feste Farben, damit beide in jedem Theme als warm bzw. blau erkennbar sind.
+const GOLDEN_RGB = [255, 178, 70], GOLDEN_ALPHA = 0.26;
+const BLUE_RGB = [70, 120, 235], BLUE_ALPHA = 0.34;
+const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 function buildNightLayer(sun) {
   const n = nightLayer.getContext('2d');
@@ -1755,6 +1768,12 @@ function buildNightLayer(sun) {
   const TWILIGHT = -12;    // Grad unter dem Horizont = volle Nacht
   const MAX_ALPHA = shadedNightAlpha(COLORS.nightAlpha, NIGHT_SHADE);
   const [nr, ng, nb] = COLORS.night;
+  let gold = null;
+  if (SHOW_GOLDEN) {
+    goldenLayer.width = NIGHT_W;
+    goldenLayer.height = NIGHT_H;
+    gold = goldenLayer.getContext('2d').createImageData(NIGHT_W, NIGHT_H);
+  }
 
   for (let y = 0; y < NIGHT_H; y++) {
     const lat = (VIEW.latN - (y + 0.5) / NIGHT_H * VIEW.latSpan) * rad;
@@ -1767,9 +1786,89 @@ function buildNightLayer(sun) {
       const i = (y * NIGHT_W + x) * 4;
       img.data[i] = nr; img.data[i + 1] = ng; img.data[i + 2] = nb;
       img.data[i + 3] = Math.round(a * 255);
+      if (gold && alt < 6 && alt > -6.5) {
+        // Weiche Ränder: oben über 1,5°, Übergang Gold → Blau bei −4° und Ausklang bei −6° je über 1°.
+        const wg = clamp01((6 - alt) / 1.5) * clamp01(alt + 4.5) * GOLDEN_ALPHA;
+        const wb = clamp01(-3.5 - alt) * clamp01(alt + 6.5) * BLUE_ALPHA;
+        const ga = wg + wb;
+        if (ga > 0) {
+          gold.data[i] = (wg * GOLDEN_RGB[0] + wb * BLUE_RGB[0]) / ga;
+          gold.data[i + 1] = (wg * GOLDEN_RGB[1] + wb * BLUE_RGB[1]) / ga;
+          gold.data[i + 2] = (wg * GOLDEN_RGB[2] + wb * BLUE_RGB[2]) / ga;
+          gold.data[i + 3] = Math.round(ga * 255);
+        }
+      }
     }
   }
   n.putImageData(img, 0, 0);
+  if (gold) goldenLayer.getContext('2d').putImageData(gold, 0, 0);
+}
+
+// Dämmerungslinien (optional): Sonne 6°, 12° und 18° unter dem Horizont. Jede Linie ist ein
+// Kleinkreis im Winkelabstand 90° + Tiefe um den Sonnenzenit, abgetastet über den Richtungswinkel.
+const TWILIGHT_DEPTHS = [6, 12, 18];
+
+function renderTwilight(sun) {
+  if (!SHOW_TWILIGHT) return;
+  const rad = Math.PI / 180;
+  const sinS = Math.sin(sun.lat * rad), cosS = Math.cos(sun.lat * rad);
+  ctx.save();
+  ctx.lineWidth = 1.2;
+  ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  TWILIGHT_DEPTHS.forEach((depth, k) => {
+    const d = (90 + depth) * rad, sinDd = Math.sin(d), cosDd = Math.cos(d);
+    const pts = [];
+    let prev = null;
+    for (let b = 0; b <= 360; b += 2) {
+      const br = b * rad;
+      const sinLat = sinS * cosDd + cosS * sinDd * Math.cos(br);
+      let lon = sun.lon + Math.atan2(Math.sin(br) * sinDd * cosS, cosDd - sinS * sinLat) / rad;
+      if (prev !== null) lon = prev + mod(lon - prev + 180, 360) - 180;   // stetig weiterführen
+      prev = lon;
+      pts.push([lon, Math.asin(sinLat) / rad]);
+    }
+    // Umschließt die Linie einen Pol, läuft sie einmal um die Erde; forEachWrap deckt beide Ränder ab.
+    const ref = pts[0][0], xr = projX(ref);
+    const xy = pts.map(([lon, lat]) => [xr + (lon - ref) * VIEW.kx, projY(lat)]);
+    ctx.strokeStyle = ctx.fillStyle = COLORS.twilight[k];
+    ctx.setLineDash([5, 4]);
+    forEachWrap(off => {
+      ctx.beginPath();
+      xy.forEach(([x, y], i) => (i ? ctx.lineTo(x + off, y) : ctx.moveTo(x + off, y)));
+      ctx.stroke();
+    });
+    // Beschriftung auf der Abendseite, 90° östlich vom Sonnenzenit (nahe am Äquator).
+    const [lx, ly] = xy[45];
+    forEachWrap(off => {
+      if (onMap(lx + off, ly, -12)) ctx.fillText(`−${depth}°`, lx + off + 4, ly - 7);
+    });
+  });
+  ctx.restore();
+}
+
+// Sonnenhöhe in Grad an einem Ort, aus dem Sonnenzenit von sunPosition().
+function sunAltitude(lat, lon, sun) {
+  const rad = Math.PI / 180;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(sun.lat * rad) +
+    Math.cos(lat * rad) * Math.cos(sun.lat * rad) * Math.cos((lon - sun.lon) * rad)) / rad;
+}
+
+// Tooltip-Zeile mit Dämmerungsphase bzw. Goldener/Blauer Stunde und Sonnenhöhe, sonst null.
+function sunPhaseLine(lat, lon, now) {
+  if (!SHOW_TWILIGHT && !SHOW_GOLDEN) return null;
+  const alt = sunAltitude(lat, lon, sunPosition(now));
+  const names = [];
+  if (SHOW_TWILIGHT) {
+    names.push(tr(alt >= 0 ? 'twilight.day' : alt >= -6 ? 'twilight.civil' : alt >= -12 ? 'twilight.nautical'
+      : alt >= -18 ? 'twilight.astro' : 'twilight.night'));
+  }
+  if (SHOW_GOLDEN && alt <= 6 && alt > -4) names.push(tr('twilight.golden'));
+  else if (SHOW_GOLDEN && alt <= -4 && alt >= -6) names.push(tr('twilight.blue'));
+  if (!names.length) return null;
+  const r = Math.round(alt * 10) / 10;
+  return tr('twilight.line', { phase: names.join(' · '), alt: (r < 0 ? '−' : '') + formatNumber(Math.abs(r), 1) + '°' });
 }
 
 // ---------- Rendering ----------
@@ -1846,6 +1945,8 @@ function renderLayers(now) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(nightLayer, 0, 0, cssW, cssH);
+  if (SHOW_GOLDEN) ctx.drawImage(goldenLayer, 0, 0, cssW, cssH);
+  renderTwilight(sun);
 
   // Über der Nacht, damit die Schraffur auch auf der Nachtseite sichtbar bleibt.
   renderOtherDay(now);
@@ -1969,6 +2070,9 @@ function updateLegend() {
   document.getElementById('legendAurora').hidden = !(SHOW_AURORA && aurora);
   document.getElementById('legendWork').hidden = !SHOW_WORK;
   document.getElementById('legendOtherDay').hidden = !otherDayShown;
+  document.getElementById('legendTwilight').hidden = !SHOW_TWILIGHT;
+  document.getElementById('legendGolden').hidden = !SHOW_GOLDEN;
+  document.getElementById('legendBlue').hidden = !SHOW_GOLDEN;
   const legendStorm = document.getElementById('legendStorm');
   legendStorm.hidden = !(SHOW_STORMS && stormsLoaded);
   legendStorm.querySelector('span').textContent = tr(storms.length ? 'legend.storm' : 'legend.stormNone');
@@ -2262,6 +2366,8 @@ function tick() {
   SHOW_AURORA = settings.showAurora;
   SHOW_GRID = settings.showGrid;
   SHOW_OTHER_DAY = settings.showOtherDay;
+  SHOW_TWILIGHT = settings.showTwilight;
+  SHOW_GOLDEN = settings.showGoldenHour;
   SHOW_WORK = settings.showWorkHours;
   SHOW_STORMS = settings.showStorms;
   MAP_STYLE = settings.mapStyle;
@@ -2300,6 +2406,8 @@ function tick() {
     SHOW_AURORA = s.showAurora;
     SHOW_GRID = s.showGrid;
     SHOW_OTHER_DAY = s.showOtherDay;
+    SHOW_TWILIGHT = s.showTwilight;
+    SHOW_GOLDEN = s.showGoldenHour;
     SHOW_WORK = s.showWorkHours;
     SHOW_STORMS = s.showStorms;
     NIGHT_SHADE = s.nightShade;

@@ -102,6 +102,9 @@ body {
 .dot-city  { background: var(--accent); }
 .dot-local { background: var(--local); }
 .dot-sun   { background: var(--sun); box-shadow: 0 0 6px var(--sun); }
+.dot-golden { background: rgb(255, 178, 70); }
+.dot-blue   { background: rgb(70, 120, 235); }
+.twilight-icon path { stroke: var(--sun); stroke-width: 1.5; stroke-dasharray: 4 2; }
 .dot-otherday {
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent);
