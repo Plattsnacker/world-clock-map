@@ -22,6 +22,7 @@ let SHOW_VOLCANOES = DEFAULT_SETTINGS.showVolcanoes;
 let VOLCANO_MIN_VEI = DEFAULT_SETTINGS.volcanoMinVei;
 let SHOW_AURORA = DEFAULT_SETTINGS.showAurora;
 let SHOW_GRID = DEFAULT_SETTINGS.showGrid;
+let SHOW_OTHER_DAY = DEFAULT_SETTINGS.showOtherDay;
 let SHOW_WORK = DEFAULT_SETTINGS.showWorkHours;
 let SHOW_STORMS = DEFAULT_SETTINGS.showStorms;
 let MAP_STYLE = DEFAULT_SETTINGS.mapStyle;
@@ -1803,6 +1804,20 @@ function otherDayPattern() {
   return ctx.createPattern(tile, 'repeat');
 }
 
+// Zonen, in denen ein anderes Datum gilt als bei dir, schraffiert (optional).
+function renderOtherDay(now) {
+  otherDayShown = false;
+  if (!SHOW_OTHER_DAY) return;
+  ctx.fillStyle = otherDayPattern();
+  for (let o = -12; o <= 12; o++) {
+    if (!zoneDayDiff(now, o)) continue;
+    for (const [x0, x1] of lonSpans(Math.max(-180, o * 15 - 7.5), Math.min(180, o * 15 + 7.5))) {
+      ctx.fillRect(x0, 0, x1 - x0, cssH);
+      otherDayShown = true;
+    }
+  }
+}
+
 function renderLayers(now) {
   const sun = sunPosition(now);
   // „Mittag in der Mitte“ nur bei voller Breite; ein Ausschnitt bleibt fest.
@@ -1832,17 +1847,8 @@ function renderLayers(now) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(nightLayer, 0, 0, cssW, cssH);
 
-  // Zonen, in denen ein anderes Datum gilt als bei dir, schraffiert (über der Nacht, damit
-  // die Schraffur auch auf der Nachtseite sichtbar bleibt)
-  otherDayShown = false;
-  ctx.fillStyle = otherDayPattern();
-  for (let o = -12; o <= 12; o++) {
-    if (!zoneDayDiff(now, o)) continue;
-    for (const [x0, x1] of lonSpans(Math.max(-180, o * 15 - 7.5), Math.min(180, o * 15 + 7.5))) {
-      ctx.fillRect(x0, 0, x1 - x0, cssH);
-      otherDayShown = true;
-    }
-  }
+  // Über der Nacht, damit die Schraffur auch auf der Nachtseite sichtbar bleibt.
+  renderOtherDay(now);
 
   renderAurora();
   renderGrid();
@@ -2155,7 +2161,7 @@ function renderBands(now, localOff) {
     const cls = ['band'];
     if (o === roundedLocal) cls.push('local');
     const t = new Date(now.getTime() + o * 3600000);
-    const otherDay = zoneDayDiff(now, o) !== 0;
+    const otherDay = SHOW_OTHER_DAY && zoneDayDiff(now, o) !== 0;
     if (otherDay) cls.push('other-day');
     if (w < bandW * 0.75) cls.push('edge');
     if (w < bandW * 0.99 && x0 < 0.5) cls.push('start');
@@ -2255,6 +2261,7 @@ function tick() {
   VOLCANO_MIN_VEI = settings.volcanoMinVei;
   SHOW_AURORA = settings.showAurora;
   SHOW_GRID = settings.showGrid;
+  SHOW_OTHER_DAY = settings.showOtherDay;
   SHOW_WORK = settings.showWorkHours;
   SHOW_STORMS = settings.showStorms;
   MAP_STYLE = settings.mapStyle;
@@ -2292,6 +2299,7 @@ function tick() {
     VOLCANO_MIN_VEI = s.volcanoMinVei;
     SHOW_AURORA = s.showAurora;
     SHOW_GRID = s.showGrid;
+    SHOW_OTHER_DAY = s.showOtherDay;
     SHOW_WORK = s.showWorkHours;
     SHOW_STORMS = s.showStorms;
     NIGHT_SHADE = s.nightShade;

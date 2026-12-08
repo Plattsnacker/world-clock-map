@@ -185,7 +185,7 @@ const DEFAULT_SETTINGS = {
   centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
-  showAurora: false, showGrid: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
+  showAurora: false, showGrid: false, showOtherDay: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
   nightShade: 100, mapView: { lon: 0, lat: 12, lonSpan: 360, latSpan: 144 },
 };
 
@@ -314,6 +314,7 @@ async function loadSettings() {
     showVolcanoes: s.showVolcanoes === true,
     showAurora: s.showAurora === true,
     showGrid: s.showGrid === true,
+    showOtherDay: s.showOtherDay === true,
     showWorkHours: s.showWorkHours === true,
     showStorms: s.showStorms === true,
     quakeMinMag: validQuakeMag(Number(s.quakeMinMag)),
@@ -348,6 +349,7 @@ async function saveSettings(settings) {
     showVolcanoes: !!settings.showVolcanoes,
     showAurora: !!settings.showAurora,
     showGrid: !!settings.showGrid,
+    showOtherDay: !!settings.showOtherDay,
     showWorkHours: !!settings.showWorkHours,
     showStorms: !!settings.showStorms,
     quakeMinMag: validQuakeMag(Number(settings.quakeMinMag)),
