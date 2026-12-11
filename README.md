@@ -192,7 +192,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.28.0
+1.29.0
 
 ## Lizenz
 
