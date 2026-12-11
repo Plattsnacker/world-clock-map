@@ -70,6 +70,32 @@ function asciiColor(t) {
   return mixHex(t.border, t.text, Math.min(1, f));
 }
 
+// Farbverlauf für „Ohne Wasser“ über die Grauwerte des Höhenbilds (128 = Meeresspiegel,
+// siehe tools/PrepDrained.java). Der Meeresboden bekommt keine Wasserfarbe, sondern die
+// Landfarbe, mit der Tiefe zur Nachtfarbe abgedunkelt und nur leicht zum Meer getönt; so wirken
+// Schelfe wie Tiefland und Tiefseebecken wie trockene Senken. Nach oben geht es über die
+// Grenzfarbe zur Textfarbe. Liefert 256 × RGB.
+function drainedRamp(t) {
+  const stops = [
+    [0,   mixHex(t.land, t.night, 0.8)],                               // −11 000 m
+    [64,  mixHex(mixHex(t.land, t.oceanBottom, 0.3), t.night, 0.5)],   // −5 500 m
+    [100, mixHex(mixHex(t.land, t.oceanTop, 0.2), t.night, 0.28)],     // −2 400 m
+    [122, mixHex(t.land, t.night, 0.1)],                               // −500 m
+    [128, t.land],                                                     // Meeresspiegel
+    [150, mixHex(t.land, t.border, 0.15)],                             // 270 m
+    [185, mixHex(t.land, t.border, 0.45)],                             // 1 750 m
+    [255, mixHex(t.border, t.text, 0.5)],                              // 8 800 m
+  ].map(([g, c]) => [g, hexToRgb(c)]);
+  const lut = new Uint8ClampedArray(256 * 3);
+  for (let g = 0, i = 0; g < 256; g++) {
+    while (g > stops[i + 1][0]) i++;
+    const [g0, c0] = stops[i], [g1, c1] = stops[i + 1];
+    const f = (g - g0) / (g1 - g0);
+    for (let k = 0; k < 3; k++) lut[g * 3 + k] = c0[k] + (c1[k] - c0[k]) * f;
+  }
+  return lut;
+}
+
 function canvasColors(t) {
   const dark = luminance(t.bg) < 0.4;
   return {
@@ -92,6 +118,7 @@ function canvasColors(t) {
     waterEdges: artPigments(t).map(c => mixHex(mixHex(t.land, c, 0.3), t.border, 0.45)),
     pencilLine: rgba(t.border, dark ? 0.6 : 0.8),
     oceanWash: mixHex(t.oceanBottom, t.border, 0.35),
+    drainedRamp: drainedRamp(t),      // Ohne Wasser: Farbe je Grauwert des Höhenbilds
     band: rgba(t.text, 0.025),
     bandLine: rgba(t.text, 0.05),
     city: t.accent,
@@ -1213,9 +1240,14 @@ function buildBaseLayer() {
     }
     if (MAP_STYLE === 'relief') drawRelief(b);
     const satellite = MAP_STYLE === 'satellite' && drawSatellite(b);
-    b.strokeStyle = satellite ? 'rgba(255, 255, 255, 0.3)' : COLORS.border;
-    b.lineWidth = 0.6;
-    b.stroke();
+    // Ohne Wasser: keine Küsten und Grenzen, nur das Relief (solange die Bilder laden,
+    // bleibt die flache Karte mit Umrissen stehen).
+    const drained = MAP_STYLE === 'drained' && drawDrained(b);
+    if (!drained) {
+      b.strokeStyle = satellite ? 'rgba(255, 255, 255, 0.3)' : COLORS.border;
+      b.lineWidth = 0.6;
+      b.stroke();
+    }
   }
 
   // Nominelle Zeitzonen-Streifen (15° breit, zentriert auf Vielfachen von 15°)
@@ -1744,14 +1776,14 @@ function drawWatercolor(b) {
   drawGrain(b, 0.09, 9);
 }
 
-// Rasterbilder der Kartenstile „Relief“ und „Satellit“ (auf 84° N … 60° S zugeschnitten).
-// Jedes Bild wird erst geladen, wenn sein Stil gewählt ist; bis dahin bleibt die Karte flach,
-// danach wird die Basisebene neu aufgebaut.
+// Rasterbilder der Kartenstile „Relief“, „Ohne Wasser“ und „Satellit“ (auf 84° N … 60° S
+// zugeschnitten). Jedes Bild wird erst geladen, wenn sein Stil gewählt ist; bis dahin bleibt
+// die Karte flach, danach wird die Basisebene neu aufgebaut.
 const mapImages = {};
 function mapImage(style, src) {
-  let img = mapImages[style];
+  let img = mapImages[src];
   if (!img) {
-    img = mapImages[style] = new Image();
+    img = mapImages[src] = new Image();
     img.onload = () => { if (MAP_STYLE === style && cssW) { buildBaseLayer(); render(new Date()); } };
     img.src = src;
   }
@@ -1772,6 +1804,43 @@ function drawSatellite(b) {
   b.save();
   b.imageSmoothingQuality = 'high';
   drawWorldImage(b, img);
+  b.restore();
+  return true;
+}
+
+// Kartenstil „Ohne Wasser“: die ganze Erdoberfläche samt Meeresboden als Relief (ETOPO1,
+// siehe tools/PrepDrained.java). Das Höhenbild wird über drainedRamp() in Theme-Farben
+// umgesetzt und die Schummerung wie beim Relief per hard-light darübergelegt. Das Ergebnis
+// in Bildauflösung wird je Theme einmal berechnet und gecacht. Liefert false, solange die
+// Bilder noch laden.
+let drainedCache = null;
+function drawDrained(b) {
+  const height = mapImage('drained', 'data/drained-height.jpg');
+  const shade = mapImage('drained', 'data/drained-shade.jpg');
+  if (!height || !shade) return false;
+  if (drainedCache?.ramp !== COLORS.drainedRamp) {
+    const w = height.naturalWidth, h = height.naturalHeight;
+    const layer = document.createElement('canvas');
+    layer.width = w;
+    layer.height = h;
+    const c = layer.getContext('2d', { willReadFrequently: true });
+    c.drawImage(height, 0, 0);
+    const img = c.getImageData(0, 0, w, h), d = img.data, lut = COLORS.drainedRamp;
+    for (let i = 0; i < d.length; i += 4) {
+      const g = d[i] * 3;
+      d[i] = lut[g];
+      d[i + 1] = lut[g + 1];
+      d[i + 2] = lut[g + 2];
+    }
+    c.putImageData(img, 0, 0);
+    c.globalCompositeOperation = 'hard-light';
+    c.globalAlpha = 0.6;
+    c.drawImage(shade, 0, 0, w, h);
+    drainedCache = { ramp: COLORS.drainedRamp, layer };
+  }
+  b.save();
+  b.imageSmoothingQuality = 'high';
+  drawWorldImage(b, drainedCache.layer);
   b.restore();
   return true;
 }
