@@ -39,6 +39,7 @@ const LAND_TONES = 5;    // Abstufungen der Landfarbe im Stil „Politisch“
 // Fünf „Pigmente“ (eins je Farbton, LAND_TONES) für Buntstift und Aquarell, aus den Theme-Farben.
 const artPigments = t => [t.border, t.accent, t.local, t.sun, mixHex(t.accent, t.sun, 0.5)];
 const DOT_MIN_CONTRAST = 1.8;   // Mindestkontrast der Punkte zum Meer im Stil „Punktraster“
+const ASCII_MIN_CONTRAST = 4;   // Mindestkontrast der Landzeichen zum Meer im Stil „ASCII-Kunst“
 
 // Canvas-Farben, abgeleitet aus dem aktiven Theme (themes.js).
 let COLORS = canvasColors(resolveTheme(DEFAULT_THEME_STATE));
@@ -59,6 +60,16 @@ function dotColor(t) {
   return mixHex(t.land, t.border, Math.min(1, f));
 }
 
+// Zeichenfarbe für die ASCII-Kunst: Grenzfarbe, schrittweise zur Textfarbe gemischt, bis sie
+// sich klar vom Meer abhebt. Die dünnen Zeichen tragen viel weniger Farbe als eine Fläche,
+// deshalb ist der Mindestkontrast höher als beim Punktraster.
+function asciiColor(t) {
+  const ocean = mixHex(t.oceanTop, t.oceanBottom, 0.5);
+  let f = 0;
+  while (f < 1 && contrastRatio(mixHex(t.border, t.text, f), ocean) < ASCII_MIN_CONTRAST) f += 0.05;
+  return mixHex(t.border, t.text, Math.min(1, f));
+}
+
 function canvasColors(t) {
   const dark = luminance(t.bg) < 0.4;
   return {
@@ -66,9 +77,10 @@ function canvasColors(t) {
     oceanBottom: t.oceanBottom,
     land: t.land,
     border: rgba(t.border, dark ? 0.25 : 0.45),
-    coast: t.border,                  // Wasserlinien; Deckkraft je Linie über coastAlpha
+    coast: t.border,                  // Wasserlinien und ASCII-Wellen; Deckkraft über coastAlpha
     coastAlpha: dark ? 0.5 : 0.7,
     landDot: dotColor(t),             // Punktraster
+    asciiLand: asciiColor(t),         // ASCII-Kunst
     // Politisch: Landfarbe schrittweise zur Grenzfarbe gemischt; helles Land braucht
     // stärkere Schritte, damit die Abstufungen sichtbar bleiben.
     landTones: Array.from({ length: LAND_TONES }, (_, i) =>
@@ -1188,6 +1200,8 @@ function buildBaseLayer() {
     drawPencil(b);
   } else if (MAP_STYLE === 'watercolor') {
     drawWatercolor(b);
+  } else if (MAP_STYLE === 'ascii') {
+    drawAscii(b);
   } else {
     if (MAP_STYLE === 'political') {
       fillPolitical(b);
@@ -1353,6 +1367,110 @@ function drawDots(b) {
   }
   b.fillStyle = COLORS.landDot;
   b.fill();
+}
+
+// ---------- Kartenstil „ASCII-Kunst“ ----------
+// Die Karte als Raster aus Zeichen in Festbreitenschrift. Wie beim Punktraster wird die
+// Landmaske offscreen gerendert; je Zelle bestimmt der Landanteil (4 × 4 Stichproben) das
+// Zeichen: Küstenzellen laufen über „. : +“ aus, volle Zellen werden „#“. Im Meer stehen
+// Wellen „~“, dicht an der Küste und nach außen hin blasser, auf offener See nur vereinzelt.
+// Die Spaltenzahl ist ganzzahlig und Nachbarn werden bei voller Breite umgebrochen, damit
+// das Raster bei „Mittag in der Mitte“ nahtlos weiterläuft.
+const ASCII_RAMP = ['.', ':', '+'];   // Küstenzellen nach steigendem Landanteil
+const ASCII_FONT = 'Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Courier New", monospace';
+function drawAscii(b) {
+  const cols = Math.round(cssW / Math.max(7, cssW / 175));
+  const cw = cssW / cols;
+  const ch = cw * 1.75;   // Zeichenzellen sind etwa doppelt so hoch wie breit
+  const rows = Math.floor(cssH / ch);
+  const offY = (cssH - rows * ch) / 2;
+
+  const mask = document.createElement('canvas');
+  mask.width = cssW;
+  mask.height = cssH;
+  const m = mask.getContext('2d', { willReadFrequently: true });
+  traceLand(m);
+  m.fill('evenodd');
+  const alpha = m.getImageData(0, 0, cssW, cssH).data;
+
+  // Landanteil je Zelle aus 4 × 4 Stichproben.
+  const S = 4;
+  const cover = new Float32Array(cols * rows);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      let n = 0;
+      for (let sy = 0; sy < S; sy++) {
+        const y = Math.min(cssH - 1, Math.floor(offY + (j + (sy + 0.5) / S) * ch));
+        for (let sx = 0; sx < S; sx++) {
+          const x = Math.min(cssW - 1, Math.floor((i + (sx + 0.5) / S) * cw));
+          if (alpha[(y * cssW + x) * 4 + 3] >= 128) n++;
+        }
+      }
+      cover[j * cols + i] = n / (S * S);
+    }
+  }
+
+  // Abstand jeder Meereszelle zur nächsten Landzelle (Schachbrett-Metrik, höchstens 3).
+  const wrap = wrapsAround();
+  const isLand = k => cover[k] >= 0.12;
+  const dist = new Uint8Array(cols * rows).fill(3);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      if (!isLand(j * cols + i)) continue;
+      for (let dj = -2; dj <= 2; dj++) {
+        const jj = j + dj;
+        if (jj < 0 || jj >= rows) continue;
+        for (let di = -2; di <= 2; di++) {
+          let ii = i + di;
+          if (wrap) ii = (ii + cols) % cols;
+          else if (ii < 0 || ii >= cols) continue;
+          const k = jj * cols + ii;
+          dist[k] = Math.min(dist[k], Math.max(Math.abs(di), Math.abs(dj)));
+        }
+      }
+    }
+  }
+
+  // Schriftgröße so wählen, dass ein Zeichen die Zellbreite ausfüllt.
+  b.save();
+  b.font = `bold 100px ${ASCII_FONT}`;
+  const size = Math.min(ch * 0.95, cw * 0.98 * 100 / b.measureText('M').width);
+  b.font = `bold ${size.toFixed(2)}px ${ASCII_FONT}`;
+  b.textAlign = 'center';
+  b.textBaseline = 'middle';
+
+  // Zeichen nach Farbe gruppiert sammeln, damit fillStyle selten wechselt.
+  const groups = new Map();
+  const put = (style, c, i, j) => {
+    if (!groups.has(style)) groups.set(style, []);
+    groups.get(style).push(c, (i + 0.5) * cw, offY + (j + 0.5) * ch);
+  };
+  const waveNear = [rgba(COLORS.coast, COLORS.coastAlpha * 0.8), rgba(COLORS.coast, COLORS.coastAlpha * 0.5)];
+  const waveFar = rgba(COLORS.coast, COLORS.coastAlpha * 0.3);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const k = j * cols + i;
+      const c = cover[k];
+      if (isLand(k)) {
+        put(COLORS.asciiLand, c >= 0.8 ? '#' : ASCII_RAMP[Math.min(2, Math.floor((c - 0.12) / 0.23))], i, j);
+      } else if (dist[k] < 3) {
+        // Küstennahe Wellen: erste Reihe durchgehend, zweite jede zweite Zelle.
+        if (dist[k] === 1 || (i + j) % 2 === 0) put(waveNear[dist[k] - 1], '~', i, j);
+      } else {
+        // Offene See: vereinzelte Wellen, pseudozufällig aus der Zellnummer (Spalte modulo
+        // Spaltenzahl, damit es am umgebrochenen Rand passt).
+        let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(j + 7919, 0xc2b2ae35);
+        h = Math.imul(h ^ (h >>> 13), 0x27d4eb2f);
+        h ^= h >>> 16;
+        if ((h >>> 0) % 100 < 9) put(waveFar, (h >>> 8) % 3 === 0 ? '-' : '~', i, j);
+      }
+    }
+  }
+  for (const [style, list] of groups) {
+    b.fillStyle = style;
+    for (let n = 0; n < list.length; n += 3) b.fillText(list[n], list[n + 1], list[n + 2]);
+  }
+  b.restore();
 }
 
 // ---------- Kartenstile „Buntstift“ und „Aquarell“ ----------
