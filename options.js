@@ -630,6 +630,14 @@ function initMapView() {
     persist();
   });
 
+  const projectionEl = document.getElementById('projection');
+  for (const p of MAP_PROJECTIONS) projectionEl.append(el('option', { value: p, textContent: tr('projection.' + p) }));
+  projectionEl.value = settings.projection;
+  projectionEl.addEventListener('change', () => {
+    settings.projection = projectionEl.value;
+    persist();
+  });
+
   initNightShade();
   initMapView();
 

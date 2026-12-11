@@ -10,6 +10,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 
 - **World map in the new tab**: Country outlines on a map from 84° N to 60° S. Antarctica is cut off.
 - **Map style**: Flat (default), **relief** showing mountains, plateaus and ocean depths as shaded relief, **political** (each country in its own shade of the land colour, neighbours always different), **dot grid** (land made of evenly spaced dots) **waterlines** (contour lines along the coasts as on old atlases), **coloured pencil** (each country hatched with coloured pencil in its own tone, a hatched coastal band in the sea, paper grain and slightly wobbly outlines), **watercolour** (soft washes with darker edges, a cloudy wash in the sea, uneven pigment and fine granulation) or **satellite** (NASA "Blue Marble" satellite image). The relief comes from the gray shaded relief by [Natural Earth](https://www.naturalearthdata.com/). All styles except "satellite" are drawn in the colours of the active theme; with the satellite image, the theme only determines the night shade, markers and interface.
+- **Map projection**: **Equirectangular** (default, lines of longitude and latitude evenly spaced), **Mercator** (preserves angles, greatly enlarges areas towards the poles, Greenland appears as large as Africa), **Miller** (a compromise between the two) or **Gall-Peters** (equal-area, all countries in their true proportions). All four are cylindrical projections: meridians stay vertical, the map wraps seamlessly at the edges, and map section, "Noon in the centre", map styles and all layers work in every projection. The aspect ratio of the map depends on the projection.
 - **Day/night boundary**: The night side is darkened, with a soft twilight down to 12° below the horizon. The strength can be adjusted with a slider in the settings.
 - **Twilight zones (optional)**: Dashed lines in the sun colour mark where the sun is 6°, 12° and 18° below the horizon, i.e. the limits of civil, nautical and astronomical twilight. The lines are labelled −6°, −12° and −18° on the evening side. A city's tooltip names the current phase (day, civil, nautical or astronomical twilight, night) and the sun's altitude.
 - **Golden and blue hour (optional)**: The strip along the day/night boundary where it is currently golden hour (sun between 6° above and 4° below the horizon) is tinted warm, and the adjoining blue hour strip (4° to 6° below) blue. Both colours are fixed and the same in every theme. A city's tooltip also names golden or blue hour together with the sun's altitude.
@@ -38,6 +39,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Twelve colour themes (Night, Light, Atlas, Ocean, Sunset, Terminal, Autumn, High contrast, Rosé, Neon, Golden, Meadow) with preview
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
   - Map style: flat (default), relief, political, dot grid, waterlines, coloured pencil, watercolour or satellite
+  - Map projection: equirectangular (default), Mercator, Miller or Gall-Peters; the frame for the map section is chosen in degrees on the mini world map and carried over into the projection
   - Night darkness: slider from 0 % (no darkening) to 200 % of the theme's night intensity, with a mini preview in the current theme; 100 % (default) matches the previous look, double-click resets the slider
   - Map section: presets (whole world, continents, Middle East, Atlantic, Pacific) or a custom frame on a mini world map – drag it out, move it, zoom with the mouse wheel or plus/minus, move with the arrow keys; "Noon in the centre" only applies at full map width
   - Choice of 110 cities, grouped by region (North America, Central & South America, Europe, Africa, Asia, Oceania)
@@ -150,7 +152,8 @@ weltkarte/
 
 - **No dependencies, no build step**: Plain HTML, CSS and JavaScript.
 - **Chrome and Firefox from one code base**: The code uses the `chrome.*` namespace. Firefox provides it in Manifest V3 as well, including promises. The only Firefox-specific part is the `browser_specific_settings` block in the manifest (add-on ID, minimum version, data collection declaration). Chrome ignores it.
-- **Rendering**: The map is drawn on a `<canvas>` in a simple equirectangular projection and adapted to the screen's pixel density. Land, borders and time zone bands live in a cached base layer. Only the night shade, sun, moon, space stations and cities are redrawn.
+- **Rendering**: The map is drawn on a `<canvas>` in the chosen projection and adapted to the screen's pixel density. Land, borders and time zone bands live in a cached base layer. Only the night shade, sun, moon, space stations and cities are redrawn.
+- **Projections**: All selectable projections are cylindrical, so longitude maps linearly to x. For each projection, `app.js` (`PROJECTIONS`) only holds a function for the north–south axis in "equator degrees" plus its inverse; `projY` and `unprojY` (tooltips) go through it. The map section is still stored in degrees and converted into the projection during layout. The night shade is computed row by row in the projection. Raster images in degrees of latitude (relief, satellite, aurora) are simply stretched in the equirectangular projection; otherwise they are laid out in horizontal strips of a few device pixels so that every image row lands on its latitude. Mercator is limited to ±89° so that lines running to the pole (date line) stay finite.
 - **Night darkness**: The `nightShade` setting (percent, in steps of 5) scales the night intensity (`nightAlpha`) of the active theme; the resulting opacity is capped at 95 % as in the theme editor. This keeps the slider meaning the same for every theme, and 100 % is exactly the theme value.
 - **Relief**: `data/relief.jpg` is the Natural Earth raster `GRAY_50M_SR_OB`, cropped to the map extent. Land and sea are normalised separately so that gray 128 means "neutral". The base layer blends the image over the theme colours with `hard-light` (60 % opacity): lighter values (mountains, shelves) brighten, darker ones (lowlands, deep sea) darken. The image is only loaded once the style is selected. To regenerate with JDK 11+: `java tools/PrepRelief.java GRAY_50M_SR_OB.tif data/relief.jpg 4000 0.85`.
 - **Satellite**: `data/satellite.jpg` is the NASA image "Blue Marble Next Generation" (July 2004, with relief and ocean depths), cropped to the map extent. It fully replaces the theme's sea and land colours; borders are drawn on top in a neutral light colour. Like the relief, it is only loaded once the style is selected. To regenerate with JDK 11+: `java tools/PrepSatellite.java world.topo.bathy.200407.3x5400x2700.jpg data/satellite.jpg 4000 0.85`.
@@ -189,7 +192,7 @@ Enter the name in the local language, or in English for non-Latin scripts; place
 
 ## Version
 
-1.28.0
+1.29.0
 
 ## Licence
 

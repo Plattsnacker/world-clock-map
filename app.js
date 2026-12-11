@@ -603,11 +603,9 @@ function renderAurora() {
   if (!SHOW_AURORA || !aurora) return;
   // Pixelmitte = Rasterpunkt, deshalb um einen halben Grad versetzt; am Kartenrand umbrechen.
   const x = projX(-180.5);
-  const y = projY(LAT_MAX + 0.5);
-  const h = AURORA_ROWS * VIEW.ky;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  forEachWrap(off => ctx.drawImage(auroraLayer, x + off, y, worldW(), h));
+  forEachWrap(off => drawLatImage(ctx, auroraLayer, LAT_MAX + 0.5, LAT_MIN - 0.5, x + off, worldW(), 3));
 }
 
 // Tooltip für die Polarlicht-Ebene an der Mausposition (wenn dort kein anderes Objekt liegt).
@@ -1056,12 +1054,40 @@ async function loadMap() {
 
 // ---------- Projektion ----------
 
-// Sichtbarer Ausschnitt in Grad, in resize() aus MAP_VIEW und dem Fensterformat bestimmt:
-// Ausdehnung (lonSpan, latSpan), Nordrand (latN) und Pixel je Grad (kx, ky). Bei voller
-// Breite (lonSpan 360°) läuft die Karte am Rand nahtlos weiter und darf für „Mittag in der
-// Mitte“ verschoben werden; sonst ist sie ein fester Ausschnitt. Symbole, Beschriftungen und
-// Linienstärken bleiben unabhängig vom Ausschnitt gleich groß, nur die Positionen skalieren.
-const VIEW = { lon: 0, latN: LAT_MAX, lonSpan: 360, latSpan: LAT_RANGE, kx: 1, ky: 1 };
+// Wählbare Kartenprojektionen (MAP_PROJECTIONS in cities.js). Alle sind zylindrisch: Die Länge
+// geht linear in x ein, Meridiane bleiben senkrechte Geraden, und die Karte läuft am Rand
+// nahtlos weiter. Nur die Nord-Süd-Achse unterscheidet sich: y(lat) liefert sie in
+// „Äquatorgrad“ (gleicher Maßstab wie die Länge), lat(y) ist die Umkehrung.
+const PROJ_RAD = Math.PI / 180;
+const PROJECTIONS = {
+  // Plattkarte: Breite unverändert.
+  equirect: { y: lat => lat, lat: y => y },
+  // Mercator: winkeltreu, zu den Polen stark vergrößert (bei 90° unendlich, daher begrenzt).
+  mercator: {
+    y: lat => Math.log(Math.tan(Math.PI / 4 + Math.max(-89, Math.min(89, lat)) * PROJ_RAD / 2)) / PROJ_RAD,
+    lat: y => (2 * Math.atan(Math.exp(y * PROJ_RAD)) - Math.PI / 2) / PROJ_RAD,
+  },
+  // Miller: Kompromiss zwischen Mercator und Plattkarte, Pole endlich.
+  miller: {
+    y: lat => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * lat * PROJ_RAD)) / PROJ_RAD,
+    lat: y => (2.5 * Math.atan(Math.exp(0.8 * y * PROJ_RAD)) - 0.625 * Math.PI) / PROJ_RAD,
+  },
+  // Gall-Peters: flächentreu, längentreu auf 45° N/S (x = λ·cos 45°, y = sin φ / cos 45°).
+  gallPeters: {
+    y: lat => 2 * Math.sin(lat * PROJ_RAD) / PROJ_RAD,
+    lat: y => Math.asin(Math.max(-1, Math.min(1, y * PROJ_RAD / 2))) / PROJ_RAD,
+  },
+};
+let PROJ = PROJECTIONS[DEFAULT_SETTINGS.projection];
+const isEquirect = () => PROJ === PROJECTIONS.equirect;
+
+// Sichtbarer Ausschnitt, in resize() aus MAP_VIEW, Projektion und Fensterformat bestimmt:
+// Ausdehnung (lonSpan in Grad, ySpan in projizierten Äquatorgrad), Nordrand (yN, projiziert)
+// und Pixel je Einheit (kx, ky). Bei voller Breite (lonSpan 360°) läuft die Karte am Rand
+// nahtlos weiter und darf für „Mittag in der Mitte“ verschoben werden; sonst ist sie ein fester
+// Ausschnitt. Symbole, Beschriftungen und Linienstärken bleiben unabhängig vom Ausschnitt
+// gleich groß, nur die Positionen skalieren.
+const VIEW = { lon: 0, yN: LAT_MAX, lonSpan: 360, ySpan: LAT_RANGE, kx: 1, ky: 1 };
 const wrapsAround = () => VIEW.lonSpan >= 360;
 // Breite von 360° in CSS-Pixeln (bei voller Breite = Kartenbreite).
 const worldW = () => 360 * VIEW.kx;
@@ -1077,9 +1103,9 @@ const mod = (a, n) => ((a % n) + n) % n;
 const baseX = lon => cssW / 2 + (lon - baseLon) * VIEW.kx;
 // Projektion für alles Zeitabhängige: berücksichtigt die Verschiebung und bricht um.
 const projX = lon => cssW / 2 + (mod(lon - centerLon + 180, 360) - 180) * VIEW.kx;
-const projY = lat => (VIEW.latN - lat) * VIEW.ky;
+const projY = lat => (VIEW.yN - PROJ.y(lat)) * VIEW.ky;
 const unprojX = x => centerLon + (x - cssW / 2) / VIEW.kx;
-const unprojY = y => VIEW.latN - y / VIEW.ky;
+const unprojY = y => PROJ.lat(VIEW.yN - y / VIEW.ky);
 // Liegt der Punkt (mit Rand m) im sichtbaren Ausschnitt?
 const onMap = (x, y, m = 0) => x >= -m && x <= cssW + m && y >= -m && y <= cssH + m;
 // Sichtbare Bildschirmabschnitte [x0, x1] eines Längenbereichs; am Kartenrand ggf. zweigeteilt.
@@ -1096,18 +1122,21 @@ function lonSpans(lon0, lon1) {
 
 // Erweitert den gewählten Ausschnitt so, dass er das verfügbare Format ausfüllt (höchstens bis
 // zur ganzen Welt), und bestimmt die Kartengröße in CSS-Pixeln.
+// Der Ausschnitt ist in Grad gespeichert; Höhe und Lage werden in der gewählten Projektion bestimmt.
 function fitView(availW, availH) {
   const v = MAP_VIEW;
-  let lonSpan = v.lonSpan, latSpan = v.latSpan;
+  const yTop = PROJ.y(LAT_MAX), yBottom = PROJ.y(LAT_MIN);
+  const yN0 = PROJ.y(v.lat + v.latSpan / 2), yS0 = PROJ.y(v.lat - v.latSpan / 2);
+  let lonSpan = v.lonSpan, ySpan = yN0 - yS0;
   availW = Math.max(300, availW);
   availH = Math.max(120, availH);
   const ratio = availW / availH;
-  if (lonSpan / latSpan < ratio) lonSpan = Math.min(360, latSpan * ratio);
-  else latSpan = Math.min(LAT_RANGE, lonSpan / ratio);
-  const w = Math.max(300, Math.floor(Math.min(availW, availH * lonSpan / latSpan)));
-  const h = Math.floor(w * latSpan / lonSpan);
-  const latN = Math.min(LAT_MAX, Math.max(LAT_MIN + latSpan, v.lat + latSpan / 2));
-  Object.assign(VIEW, { lon: lonSpan >= 360 ? 0 : v.lon, latN, lonSpan, latSpan, kx: w / lonSpan, ky: h / latSpan });
+  if (lonSpan / ySpan < ratio) lonSpan = Math.min(360, ySpan * ratio);
+  else ySpan = Math.min(yTop - yBottom, lonSpan / ratio);
+  const w = Math.max(300, Math.floor(Math.min(availW, availH * lonSpan / ySpan)));
+  const h = Math.floor(w * ySpan / lonSpan);
+  const yN = Math.min(yTop, Math.max(yBottom + ySpan, (yN0 + yS0) / 2 + ySpan / 2));
+  Object.assign(VIEW, { lon: lonSpan >= 360 ? 0 : v.lon, yN, lonSpan, ySpan, kx: w / lonSpan, ky: h / ySpan });
   return { w, h };
 }
 
@@ -1116,8 +1145,8 @@ function resize() {
   const availH = mapWrap.clientHeight - 32 - 50; // Padding + Zeitzonenleiste
   ({ w: cssW, h: cssH } = fitView(availW, availH));
   dpr = window.devicePixelRatio || 1;
-  // Nachtschatten im Seitenverhältnis des Ausschnitts (bei der ganzen Welt 720 × 288).
-  const nightH = Math.max(1, Math.min(NIGHT_W, Math.round(NIGHT_W * VIEW.latSpan / VIEW.lonSpan)));
+  // Nachtschatten im Seitenverhältnis des Ausschnitts (bei der ganzen Welt in der Plattkarte 720 × 288).
+  const nightH = Math.max(1, Math.min(NIGHT_W, Math.round(NIGHT_W * VIEW.ySpan / VIEW.lonSpan)));
   if (nightLayer.height !== nightH) nightLayer.height = nightH;
 
   canvas.style.width = cssW + 'px';
@@ -1274,8 +1303,25 @@ function drawWaterlines(b) {
 
 // Zeichnet ein Weltbild (360° × LAT_MAX … LAT_MIN) passend zum Ausschnitt, ggf. umgebrochen.
 function drawWorldImage(b, img) {
-  const y = projY(LAT_MAX), h = LAT_RANGE * VIEW.ky;
-  for (const s of baseShifts(-180, 180)) b.drawImage(img, baseX(-180 + s), y, worldW(), h);
+  for (const s of baseShifts(-180, 180)) drawLatImage(b, img, LAT_MAX, LAT_MIN, baseX(-180 + s), worldW());
+}
+
+// Zeichnet ein Rasterbild, dessen Zeilen gleichmäßig in der Breite von latTop bis latBottom
+// verteilt sind, ab x in der Breite w (c ist auf CSS-Pixel skaliert). In der Plattkarte genügt
+// Strecken; in den anderen Projektionen wird das Bild in waagerechten Streifen von je step
+// Gerätepixeln verteilt, sodass jede Bildzeile auf ihrer Breite liegt.
+function drawLatImage(c, img, latTop, latBottom, x, w, step = 2) {
+  if (x + w < 0 || x > cssW) return;
+  const y0 = projY(latTop), y1 = projY(latBottom);
+  if (isEquirect()) { c.drawImage(img, x, y0, w, y1 - y0); return; }
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  const row = y => (latTop - unprojY(y)) / (latTop - latBottom) * sh;   // Bildzeile an y (CSS-Pixel)
+  const top = Math.max(0, Math.floor(y0 * dpr)), bottom = Math.min(Math.ceil(cssH * dpr), Math.ceil(y1 * dpr));
+  for (let d = top; d < bottom; d += step) {
+    const ya = d / dpr, yb = Math.min(bottom, d + step) / dpr;
+    const ra = Math.max(0, row(ya)), rb = Math.min(sh, row(yb));
+    if (rb > ra) c.drawImage(img, 0, ra, sw, rb - ra, x, ya, w, yb - ya);
+  }
 }
 
 // Kartenstil „Punktraster“: Land als gleichmäßiges Punktraster statt als Fläche. Die
@@ -1776,7 +1822,8 @@ function buildNightLayer(sun) {
   }
 
   for (let y = 0; y < NIGHT_H; y++) {
-    const lat = (VIEW.latN - (y + 0.5) / NIGHT_H * VIEW.latSpan) * rad;
+    // Zeilen sind gleichmäßig in der Projektion verteilt, nicht in der Breite.
+    const lat = PROJ.lat(VIEW.yN - (y + 0.5) / NIGHT_H * VIEW.ySpan) * rad;
     const sinL = Math.sin(lat), cosL = Math.cos(lat);
     for (let x = 0; x < NIGHT_W; x++) {
       const lon = (((x + 0.5) / NIGHT_W - 0.5) * VIEW.lonSpan + centerLon) * rad;
@@ -2371,6 +2418,7 @@ function tick() {
   SHOW_WORK = settings.showWorkHours;
   SHOW_STORMS = settings.showStorms;
   MAP_STYLE = settings.mapStyle;
+  PROJ = PROJECTIONS[settings.projection];
   NIGHT_SHADE = settings.nightShade;
   MAP_VIEW = settings.mapView;
   setTheme(themeState);
@@ -2412,9 +2460,11 @@ function tick() {
     SHOW_STORMS = s.showStorms;
     NIGHT_SHADE = s.nightShade;
     const styleChanged = s.mapStyle !== MAP_STYLE;
-    const viewChanged = !sameMapView(s.mapView, MAP_VIEW);
+    // Eine andere Projektion ändert das Kartenformat wie ein neuer Ausschnitt.
+    const viewChanged = !sameMapView(s.mapView, MAP_VIEW) || PROJECTIONS[s.projection] !== PROJ;
     MAP_STYLE = s.mapStyle;
     MAP_VIEW = s.mapView;
+    PROJ = PROJECTIONS[s.projection];
     updateHeader(new Date());
     if (viewChanged) resize();   // neues Kartenformat, baut Grundkarte und Ebenen neu auf
     else if (styleChanged) buildBaseLayer();
