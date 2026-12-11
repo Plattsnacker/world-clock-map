@@ -185,7 +185,7 @@ const DEFAULT_SETTINGS = {
   centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
-  showAurora: false, showGrid: false, showOtherDay: false, showTwilight: false, showGoldenHour: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', lang: DEFAULT_LANG,
+  showAurora: false, showGrid: false, showOtherDay: false, showTwilight: false, showGoldenHour: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', projection: 'equirect', lang: DEFAULT_LANG,
   nightShade: 100, mapView: { lon: 0, lat: 12, lonSpan: 360, latSpan: 144 },
 };
 
@@ -200,6 +200,10 @@ const validVolcanoVei = v => (VOLCANO_VEIS.includes(v) ? v : DEFAULT_SETTINGS.vo
 // Kartenstile für die Basisebene (Zeichnung in app.js, Namen über tr('mapStyle.<id>')).
 const MAP_STYLES = ['flat', 'relief', 'political', 'dots', 'waterlines', 'pencil', 'watercolor', 'satellite'];
 const validMapStyle = s => (MAP_STYLES.includes(s) ? s : DEFAULT_SETTINGS.mapStyle);
+
+// Kartenprojektionen, alle zylindrisch (Formeln in app.js, Namen über tr('projection.<id>')).
+const MAP_PROJECTIONS = ['equirect', 'mercator', 'miller', 'gallPeters'];
+const validProjection = p => (MAP_PROJECTIONS.includes(p) ? p : DEFAULT_SETTINGS.projection);
 
 // Abdunklung der Nacht in Prozent der Nachtintensität des Themes (100 = wie vom Theme vorgegeben).
 const NIGHT_SHADE_MIN = 0, NIGHT_SHADE_MAX = 200, NIGHT_SHADE_STEP = 5;
@@ -322,6 +326,7 @@ async function loadSettings() {
     quakeMinMag: validQuakeMag(Number(s.quakeMinMag)),
     volcanoMinVei: validVolcanoVei(Number(s.volcanoMinVei)),
     mapStyle: validMapStyle(s.mapStyle),
+    projection: validProjection(s.projection),
     nightShade: validNightShade(Number(s.nightShade)),
     mapView: validMapView(s.mapView),
     lang: validLang(s.lang),
@@ -359,6 +364,7 @@ async function saveSettings(settings) {
     quakeMinMag: validQuakeMag(Number(settings.quakeMinMag)),
     volcanoMinVei: validVolcanoVei(Number(settings.volcanoMinVei)),
     mapStyle: validMapStyle(settings.mapStyle),
+    projection: validProjection(settings.projection),
     nightShade: validNightShade(Number(settings.nightShade)),
     mapView: validMapView(settings.mapView),
     lang: validLang(settings.lang),
