@@ -185,6 +185,7 @@ body {
 .volcano-icon path { fill: rgba(110, 90, 80, 0.92); stroke: #a08a7e; stroke-width: 1.2; stroke-linejoin: round; }
 .volcano-icon .volcano-vent { fill: none; stroke: #ffd43b; stroke-width: 1.8; stroke-linecap: round; filter: drop-shadow(0 0 1.5px #ff6b1a); }
 .dot-aurora { background: linear-gradient(135deg, #3cff7a 0%, #3cff7a 55%, #ffe14d 80%, #ff4d4d 100%); box-shadow: 0 0 6px rgba(60, 255, 122, 0.6); }
+.dot-clouds { background: radial-gradient(circle at 35% 40%, #ffffff 0%, #dfe6ee 55%, #a9b4c2 100%); box-shadow: 0 0 5px rgba(223, 230, 238, 0.6); }
 
 /* Tooltip für Sonne, Mond, ISS und Städte auf der Karte */
 .map-box { position: relative; }

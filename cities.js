@@ -185,7 +185,7 @@ const DEFAULT_SETTINGS = {
   centerNoon: false, showIss: false, showTiangong: false, showHubble: false,
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
-  showAurora: false, showGrid: false, showOtherDay: false, showTwilight: false, showGoldenHour: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', projection: 'equirect', lang: DEFAULT_LANG,
+  showAurora: false, showClouds: false, showGrid: false, showOtherDay: false, showTwilight: false, showGoldenHour: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', projection: 'equirect', lang: DEFAULT_LANG,
   nightShade: 100, mapView: { lon: 0, lat: 12, lonSpan: 360, latSpan: 144 },
 };
 
@@ -317,6 +317,7 @@ async function loadSettings() {
     showQuakes: s.showQuakes === true,
     showVolcanoes: s.showVolcanoes === true,
     showAurora: s.showAurora === true,
+    showClouds: s.showClouds === true,
     showGrid: s.showGrid === true,
     showOtherDay: s.showOtherDay === true,
     showTwilight: s.showTwilight === true,
@@ -355,6 +356,7 @@ async function saveSettings(settings) {
     showQuakes: !!settings.showQuakes,
     showVolcanoes: !!settings.showVolcanoes,
     showAurora: !!settings.showAurora,
+    showClouds: !!settings.showClouds,
     showGrid: !!settings.showGrid,
     showOtherDay: !!settings.showOtherDay,
     showTwilight: !!settings.showTwilight,

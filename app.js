@@ -21,6 +21,7 @@ let QUAKE_MIN_MAG = DEFAULT_SETTINGS.quakeMinMag;
 let SHOW_VOLCANOES = DEFAULT_SETTINGS.showVolcanoes;
 let VOLCANO_MIN_VEI = DEFAULT_SETTINGS.volcanoMinVei;
 let SHOW_AURORA = DEFAULT_SETTINGS.showAurora;
+let SHOW_CLOUDS = DEFAULT_SETTINGS.showClouds;
 let SHOW_GRID = DEFAULT_SETTINGS.showGrid;
 let SHOW_OTHER_DAY = DEFAULT_SETTINGS.showOtherDay;
 let SHOW_TWILIGHT = DEFAULT_SETTINGS.showTwilight;
@@ -119,6 +120,10 @@ function canvasColors(t) {
     pencilLine: rgba(t.border, dark ? 0.6 : 0.8),
     oceanWash: mixHex(t.oceanBottom, t.border, 0.35),
     drainedRamp: drainedRamp(t),      // Ohne Wasser: Farbe je Grauwert des Höhenbilds
+    // Wolken: auf dunklen Karten fast weiß; auf hellen wäre Weiß unsichtbar, dort ein Grau aus
+    // Text- und Meeresfarbe mit geringerer Deckkraft.
+    cloud: dark ? '#f4f7fb' : mixHex(t.text, t.oceanBottom, 0.45),
+    cloudAlpha: dark ? 0.7 : 0.45,
     band: rgba(t.text, 0.025),
     bandLine: rgba(t.text, 0.05),
     city: t.accent,
@@ -661,6 +666,51 @@ function auroraHoverTarget(m) {
   };
 }
 
+// ---------- Bewölkung ----------
+
+let clouds = null;        // { density, w, h, latTop, latBottom, ts } (clouds.js), null solange keine Daten vorliegen
+let cloudsLoadedAt = 0;
+const cloudLayer = document.createElement('canvas');
+
+async function refreshClouds() {
+  if (!SHOW_CLOUDS) return;
+  cloudsLoadedAt = Date.now();
+  clouds = await fetchClouds(LAT_MAX, LAT_MIN);
+  // Ohne Daten (z. B. offline) nach 2 Minuten erneut versuchen.
+  if (!clouds) cloudsLoadedAt = Date.now() - CLOUDS_TTL + 2 * 60 * 1000;
+  buildCloudLayer();
+  render(new Date());
+}
+
+// Färbt die Wolkendichte ein: ein Pixel je Bildpunkt, Deckkraft nach Dichte. Muss nach einem
+// Wechsel von Theme oder Kartenstil neu laufen, weil die Wolkenfarbe davon abhängt.
+function buildCloudLayer() {
+  if (!clouds) return;
+  const { density, w, h } = clouds;
+  if (cloudLayer.width !== w || cloudLayer.height !== h) { cloudLayer.width = w; cloudLayer.height = h; }
+  const c = cloudLayer.getContext('2d');
+  // Auf dem Satellitenbild sind Wolken immer weiß, sonst kommt die Farbe aus dem Theme.
+  const sat = MAP_STYLE === 'satellite';
+  const [r, g, b] = hexToRgb(sat ? '#ffffff' : COLORS.cloud);
+  const maxA = (sat ? 0.85 : COLORS.cloudAlpha) * 255;
+  const img = c.createImageData(w, h);
+  const d = img.data;
+  for (let i = 0; i < density.length; i++) {
+    if (!density[i]) continue;
+    const k = i * 4;
+    d[k] = r; d[k + 1] = g; d[k + 2] = b;
+    d[k + 3] = Math.round(density[i] / 255 * maxA);
+  }
+  c.putImageData(img, 0, 0);
+}
+
+function renderClouds() {
+  if (!SHOW_CLOUDS || !clouds) return;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  forEachWrap(off => drawLatImage(ctx, cloudLayer, clouds.latTop, clouds.latBottom, projX(-180) + off, worldW(), 3));
+}
+
 // ---------- Gradnetz und Linien ----------
 
 const OBLIQUITY = 23.44;   // Schiefe der Ekliptik; ändert sich nur um etwa 0,013° pro Jahrhundert
@@ -946,6 +996,7 @@ function setTheme(state) {
   const theme = resolveTheme(state);
   COLORS = canvasColors(theme);
   applyThemeCss(theme);
+  buildCloudLayer();
   if (cssW) { buildBaseLayer(); render(new Date()); }
 }
 
@@ -2175,6 +2226,9 @@ function renderLayers(now) {
     ctx.fillRect(x0, 0, x1 - x0, cssH);
   }
 
+  // Unter dem Nachtschatten, damit die Wolken auf der Nachtseite mit abgedunkelt werden.
+  renderClouds();
+
   // Nacht
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -2302,6 +2356,7 @@ function updateLegend() {
   legendVolcano.hidden = !(SHOW_VOLCANOES && volcanoesLoaded);
   legendVolcano.querySelector('span').textContent = tr(visibleVolcanoes().length ? 'legend.volcano' : 'legend.volcanoNone');
   document.getElementById('legendAurora').hidden = !(SHOW_AURORA && aurora);
+  document.getElementById('legendClouds').hidden = !(SHOW_CLOUDS && clouds);
   document.getElementById('legendWork').hidden = !SHOW_WORK;
   document.getElementById('legendOtherDay').hidden = !otherDayShown;
   document.getElementById('legendTwilight').hidden = !SHOW_TWILIGHT;
@@ -2571,6 +2626,7 @@ function tick() {
     if (SHOW_QUAKES && now.getTime() - quakesLoadedAt > QUAKE_TTL) refreshQuakes();
     if (SHOW_VOLCANOES && now.getTime() - volcanoesLoadedAt > VOLCANO_TTL) refreshVolcanoes();
     if (SHOW_AURORA && now.getTime() - auroraLoadedAt > AURORA_TTL) refreshAurora();
+    if (SHOW_CLOUDS && now.getTime() - cloudsLoadedAt > CLOUDS_TTL) refreshClouds();
     if (SHOW_STORMS && now.getTime() - stormsLoadedAt > STORM_TTL) refreshStorms();
   }
 }
@@ -2598,6 +2654,7 @@ function tick() {
   SHOW_VOLCANOES = settings.showVolcanoes;
   VOLCANO_MIN_VEI = settings.volcanoMinVei;
   SHOW_AURORA = settings.showAurora;
+  SHOW_CLOUDS = settings.showClouds;
   SHOW_GRID = settings.showGrid;
   SHOW_OTHER_DAY = settings.showOtherDay;
   SHOW_TWILIGHT = settings.showTwilight;
@@ -2616,6 +2673,7 @@ function tick() {
   refreshQuakes();
   refreshVolcanoes();
   refreshAurora();
+  refreshClouds();
   refreshStorms();
 
   onThemeChanged(setTheme);
@@ -2639,6 +2697,7 @@ function tick() {
     SHOW_VOLCANOES = s.showVolcanoes;
     VOLCANO_MIN_VEI = s.volcanoMinVei;
     SHOW_AURORA = s.showAurora;
+    SHOW_CLOUDS = s.showClouds;
     SHOW_GRID = s.showGrid;
     SHOW_OTHER_DAY = s.showOtherDay;
     SHOW_TWILIGHT = s.showTwilight;
@@ -2653,6 +2712,7 @@ function tick() {
     MAP_VIEW = s.mapView;
     PROJ = PROJECTIONS[s.projection];
     updateHeader(new Date());
+    if (styleChanged) buildCloudLayer();   // Wolkenfarbe hängt am Stil (Satellit)
     if (viewChanged) resize();   // neues Kartenformat, baut Grundkarte und Ebenen neu auf
     else if (styleChanged) buildBaseLayer();
     if (!viewChanged) render(new Date());
@@ -2663,6 +2723,7 @@ function tick() {
     if (SHOW_QUAKES && (!quakesLoaded || quakeFeedLoaded !== quakeFeed(QUAKE_MIN_MAG))) refreshQuakes();
     if (SHOW_VOLCANOES && !volcanoesLoaded) refreshVolcanoes();
     if (SHOW_AURORA && !aurora) refreshAurora();
+    if (SHOW_CLOUDS && !clouds) refreshClouds();
     if (SHOW_STORMS && !stormsLoaded) refreshStorms();
   });
 
