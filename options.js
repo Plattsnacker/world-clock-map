@@ -657,7 +657,7 @@ function initMapView() {
   };
 
   for (const key of ['showSun', 'showMoon', 'showPlanets', 'showFlags', 'showWeather', 'showAirQuality', 'centerNoon', 'showIss', 'showTiangong', 'showHubble',
-    'showIssTrack', 'showTiangongTrack', 'showHubbleTrack', 'showQuakes', 'showAurora', 'showStorms', 'showGrid', 'showOtherDay', 'showTwilight', 'showGoldenHour', 'showWorkHours']) {
+    'showIssTrack', 'showTiangongTrack', 'showHubbleTrack', 'showQuakes', 'showAurora', 'showClouds', 'showStorms', 'showGrid', 'showOtherDay', 'showTwilight', 'showGoldenHour', 'showWorkHours']) {
     const cb = document.getElementById(key);
     cb.checked = settings[key];
     cb.addEventListener('change', () => {
