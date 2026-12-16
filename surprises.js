@@ -16,7 +16,7 @@
 
 // Vorschau: Die hier genannte Überraschung (id oder 'all') startet beim Öffnen jedes Tabs sofort,
 // unabhängig von Datum und Zufall, wie mit ?surprise=<id>. Für den normalen Betrieb leer lassen.
-const SURPRISE_PREVIEW = 'witch';
+const SURPRISE_PREVIEW = '';
 const SURPRISE_FIRST_DELAY = [3000, 8000];             // ms nach dem Öffnen des Tabs
 const SURPRISE_PAUSE = [10 * 60000, 20 * 60000];       // ms zwischen zwei Versuchen in offenen Tabs
 const SURPRISE_FIXED_CHECK = 3600000;                  // ms, so oft nach festen Startzeitpunkten sehen
