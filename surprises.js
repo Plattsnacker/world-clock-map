@@ -16,7 +16,7 @@
 
 // Vorschau: true spielt beim Öffnen jedes Tabs sofort alle Überraschungen, unabhängig von Datum und
 // Zufall (wie ?surprise=all). Für den normalen Betrieb auf false setzen.
-const SURPRISE_PREVIEW = true;
+const SURPRISE_PREVIEW = false;
 const SURPRISE_FIRST_DELAY = [3000, 8000];             // ms nach dem Öffnen des Tabs
 const SURPRISE_PAUSE = [10 * 60000, 20 * 60000];       // ms zwischen zwei Versuchen in offenen Tabs
 const SURPRISE_FIXED_CHECK = 3600000;                  // ms, so oft nach festen Startzeitpunkten sehen
