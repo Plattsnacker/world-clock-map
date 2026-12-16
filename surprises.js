@@ -1,18 +1,25 @@
 'use strict';
 
 // Kleine Überraschungen: seltene, saisonale Animationen über der Karte (Einstellung „surprises“).
-// Sie laufen als SVG mit Web Animations in einer eigenen Ebene über dem Canvas, damit die Karte
+// Sie laufen als SVG oder kleines eigenes Canvas in einer Ebene über der Karte, damit diese
 // währenddessen nicht neu gezeichnet wird, und nehmen keine Mausereignisse an.
 //
 // Jeder Eintrag in SURPRISES hat
 //   active(d): passt der Zeitpunkt (Ortszeit)?
 //   chance(d): Wahrscheinlichkeit, dass die Überraschung kurz nach dem Öffnen des Tabs kommt
-//   play():    startet die Animation und liefert { el, anim } oder null, wenn kein Platz ist
+//   again:     Wahrscheinlichkeit je späterem Versuch in offenen Tabs (ohne Angabe 1)
+//   next(d):   optional, fester Startzeitpunkt (ms) nach d, unabhängig vom Zufall
+//   play(d, demo): startet die Animation und liefert { el, anim } oder null, wenn kein Platz ist;
+//              demo = über den Testparameter gestartet, also womöglich außerhalb der Saison
 //
-// Zum Testen außerhalb der Saison: newtab.html?surprise=<id>, z. B. ?surprise=santa.
+// Zum Testen außerhalb der Saison: newtab.html?surprise=<id>, z. B. ?surprise=santa, oder ?surprise=all für alle zugleich.
 
+// Vorschau: true spielt beim Öffnen jedes Tabs sofort alle Überraschungen, unabhängig von Datum und
+// Zufall (wie ?surprise=all). Für den normalen Betrieb auf false setzen.
+const SURPRISE_PREVIEW = false;
 const SURPRISE_FIRST_DELAY = [3000, 8000];             // ms nach dem Öffnen des Tabs
 const SURPRISE_PAUSE = [10 * 60000, 20 * 60000];       // ms zwischen zwei Versuchen in offenen Tabs
+const SURPRISE_FIXED_CHECK = 3600000;                  // ms, so oft nach festen Startzeitpunkten sehen
 const ARCTIC_CIRCLE = 66.56;
 
 const randomBetween = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -24,6 +31,9 @@ function isAdvent(d) {
   return d >= firstAdvent && d < new Date(y, 11, 25);
 }
 
+// Liegt das Datum (Monat 1 … 12) zwischen den beiden Tagen einschließlich?
+const isBetweenDays = (d, month, from, to) => d.getMonth() + 1 === month && d.getDate() >= from && d.getDate() <= to;
+
 const SURPRISES = [
   {
     id: 'santa',
@@ -31,55 +41,121 @@ const SURPRISES = [
     chance: d => (d.getMonth() === 11 && d.getDate() === 24 ? 0.5 : 0.1),
     play: playSanta,
   },
+  {
+    id: 'newyear',
+    active: d => newYearPlaces(d).length > 0,
+    chance: () => 0.5,
+    again: 0,      // in offenen Tabs nur zu jedem Jahreswechsel (next)
+    next: nextNewYear,
+    play: playFireworks,
+  },
+  {
+    id: 'pirates',      // Sprich-wie-ein-Pirat-Tag
+    active: d => isBetweenDays(d, 9, 19, 19),
+    chance: () => 0.3,
+    play: playPirates,
+  },
+  {
+    id: 'meteors',      // Perseiden und Geminiden um ihr Maximum
+    active: d => isBetweenDays(d, 8, 10, 14) || isBetweenDays(d, 12, 12, 15),
+    chance: () => 0.2,
+    play: playMeteors,
+  },
+  {
+    id: 'whale',
+    active: () => true,
+    chance: () => 0.01,
+    again: 0.03,
+    play: playWhale,
+  },
 ];
 
 // ---------- Ablauf ----------
 
 let surprisesOn = false;
 let surpriseTimer = 0;
-let surpriseRun = null;      // laufende Animation { el, anim }
+let surpriseFixedTimer = 0;
+const surpriseRuns = new Set();      // laufende Animationen { el, anim }; mehrere nur in der Vorschau
 
 // Nach dem Laden und bei jeder Änderung der Einstellungen aufrufen.
 function setSurprises(on) {
   if (on === surprisesOn) return;
   surprisesOn = on;
   clearTimeout(surpriseTimer);
+  clearTimeout(surpriseFixedTimer);
   if (!on) { cancelSurprise(); return; }
 
-  const forced = SURPRISES.find(s => s.id === new URLSearchParams(location.search).get('surprise'));
   const now = new Date();
-  const first = forced || SURPRISES.find(s => s.active(now) && Math.random() < s.chance(now));
-  if (first) scheduleSurprise(forced ? [500, 500] : SURPRISE_FIRST_DELAY, first);
+  const id = new URLSearchParams(location.search).get('surprise') || (SURPRISE_PREVIEW ? 'all' : '');
+  const demo = SURPRISES.filter(s => id === 'all' || s.id === id);
+  const first = demo.length ? null : pickSurprise(now, s => s.chance(now));
+  if (demo.length) scheduleSurprise([500, 500], demo, true);
+  else if (first) scheduleSurprise(SURPRISE_FIRST_DELAY, [first]);
   else scheduleSurprise(SURPRISE_PAUSE);
+  scheduleFixedSurprise();
+}
+
+// Würfelt die gerade passenden Überraschungen in zufälliger Reihenfolge aus; meist undefined.
+function pickSurprise(now, probability) {
+  return shuffled(SURPRISES).find(s => s.active(now) && Math.random() < probability(s));
+}
+
+function shuffled(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const k = Math.floor(Math.random() * (i + 1));
+    [a[i], a[k]] = [a[k], a[i]];
+  }
+  return a;
 }
 
 // Ohne feste Vorgabe wird erst beim Ablauf unter den dann passenden Überraschungen gewählt.
-function scheduleSurprise([lo, hi], fixed) {
+function scheduleSurprise([lo, hi], chosen, demo = false) {
   surpriseTimer = setTimeout(() => {
     const now = new Date();
-    const pool = SURPRISES.filter(s => s.active(now));
-    const next = fixed || pool[Math.floor(Math.random() * pool.length)];
-    if (next) startSurprise(next);
+    const next = chosen || [pickSurprise(now, s => s.again ?? 1)].filter(Boolean);
+    for (const s of next) startSurprise(s, now, demo);
     scheduleSurprise(SURPRISE_PAUSE);
   }, randomBetween(lo, hi));
 }
 
-function startSurprise(surprise) {
-  if (surpriseRun || document.hidden || reducedMotion.matches) return;
-  const run = surprise.play();
-  if (!run) return;
-  surpriseRun = run;
-  run.anim.onfinish = cancelSurprise;
+// Überraschungen mit festem Startzeitpunkt. Regelmäßig neu nachsehen statt einmal lange zu warten:
+// Das übersteht den Ruhezustand und die Höchstdauer von setTimeout.
+function scheduleFixedSurprise() {
+  const now = new Date();
+  let at = Infinity, surprise = null;
+  for (const s of SURPRISES) {
+    const t = s.next ? s.next(now) : Infinity;
+    if (t < at) { at = t; surprise = s; }
+  }
+  surpriseFixedTimer = setTimeout(() => {
+    const then = new Date();
+    if (then.getTime() >= at && !document.hidden) {
+      cancelSurprise();      // der feste Termin hat Vorrang
+      startSurprise(surprise, then);
+    }
+    scheduleFixedSurprise();
+  }, Math.min(at - now.getTime(), SURPRISE_FIXED_CHECK));
 }
 
-// Beendet eine laufende Überraschung, auch wenn sich Kartengröße oder Ausschnitt ändern (resize).
+function startSurprise(surprise, now = new Date(), demo = false) {
+  if ((surpriseRuns.size && !demo) || document.hidden || reducedMotion.matches) return;
+  const run = surprise.play(now, demo);
+  if (!run) return;
+  surpriseRuns.add(run);
+  run.anim.onfinish = () => endSurprise(run);
+}
+
+function endSurprise(run) {
+  surpriseRuns.delete(run);
+  run.anim.onfinish = null;
+  run.anim.cancel();
+  run.el.remove();
+}
+
+// Beendet alles Laufende, auch wenn sich Kartengröße oder Ausschnitt ändern (resize).
 function cancelSurprise() {
-  if (!surpriseRun) return;
-  const { el, anim } = surpriseRun;
-  surpriseRun = null;
-  anim.onfinish = null;
-  anim.cancel();
-  el.remove();
+  for (const run of surpriseRuns) endSurprise(run);
 }
 
 // Ebene genau über der Karte, schneidet am Kartenrand ab.
@@ -91,6 +167,40 @@ function surpriseLayer() {
   layer.style.height = cssH + 'px';
   document.getElementById('mapBox').append(layer);
   return layer;
+}
+
+// Figur aus einem festen SVG-Text in die Ebene setzen, Ursprung oben links.
+function surpriseSprite(layer, w, h, svg) {
+  const el = document.createElement('div');
+  el.className = 'surprise-sprite';
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  el.innerHTML = svg;
+  layer.append(el);
+  return el;
+}
+
+// Animation auf einem eigenen Canvas: draw(c, t) zeichnet das Bild zur Zeit t (ms) in CSS-Pixeln.
+// anim hat wie eine Web Animation onfinish und cancel().
+function canvasAnimation(duration, draw) {
+  const el = surpriseLayer();
+  const layer = document.createElement('canvas');
+  layer.width = canvas.width;
+  layer.height = canvas.height;
+  el.append(layer);
+  const c = layer.getContext('2d');
+  let start = null, raf = 0;
+  const anim = { onfinish: null, cancel: () => cancelAnimationFrame(raf) };
+  const frame = ms => {
+    start ??= ms;
+    if (ms - start >= duration) { if (anim.onfinish) anim.onfinish(); return; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, cssW, cssH);
+    draw(c, ms - start);
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return { el, anim };
 }
 
 // ---------- Rentiergespann ----------
@@ -140,12 +250,7 @@ function playSanta() {
   const dir = Math.random() < 0.5 ? 1 : -1;
 
   const el = surpriseLayer();
-  const sled = document.createElement('div');
-  sled.className = 'santa';
-  sled.style.width = w + 'px';
-  sled.style.height = h + 'px';
-  sled.innerHTML = santaSvg();
-  el.append(sled);
+  const sled = surpriseSprite(el, w, h, santaSvg());
 
   // Bogen aus Stützpunkten; die Neigung folgt der Steigung, nach links wird gespiegelt.
   const steps = 24;
@@ -157,4 +262,229 @@ function playSanta() {
     return { transform: `translate(${x}px, ${y}px) scaleX(${dir}) rotate(${tilt}deg)` };
   });
   return { el, anim: sled.animate(frames, { duration: 20000, easing: 'linear', fill: 'both' }) };
+}
+
+// ---------- Silvesterfeuerwerk ----------
+
+const FIREWORK_COLORS = ['#ffd54a', '#ff5a5f', '#4fd1ff', '#7df08a', '#ff8ae2', '#ffffff'];
+const HOUR = 3600000;
+
+// Zeitpunkt (ms), zu dem in der Zeitzone das neue Jahr beginnt: das nächste oder, Anfang Januar, das gerade begonnene.
+function newYearMoment(tz, now) {
+  const utc = Date.UTC(new Date(now.getTime() + 14 * 24 * HOUR).getUTCFullYear(), 0, 1);
+  return utc - currentOffsetHours(tz, new Date(utc)) * HOUR;
+}
+
+// Außerhalb dieser Spanne (UTC+14 bis UTC−12, etwas Reserve) beginnt nirgends das neue Jahr.
+function nearNewYear(now) {
+  const t = now.getTime(), utc = Date.UTC(new Date(t + 14 * 24 * HOUR).getUTCFullYear(), 0, 1);
+  return t > utc - 16 * HOUR && t < utc + 14 * HOUR;
+}
+
+// Alle Orte, auch nicht ausgewählte: Katalog und eigene Städte.
+const fireworkCities = () => [...new Set([...CATALOG, ...CITIES])];
+
+// Orte, an denen das neue Jahr höchstens eine Stunde alt ist.
+function newYearPlaces(now) {
+  if (!nearNewYear(now)) return [];
+  return fireworkCities().filter(c => {
+    const age = now.getTime() - newYearMoment(c.tz, now);
+    return age >= 0 && age < HOUR;
+  });
+}
+
+function nextNewYear(now) {
+  if (!nearNewYear(now)) return Infinity;
+  return Math.min(...fireworkCities().map(c => newYearMoment(c.tz, now)).filter(t => t > now.getTime()));
+}
+
+// Orte, an denen zuletzt Mitternacht war (Vorführung an einem beliebigen Tag).
+function latestMidnightPlaces(now) {
+  const aged = fireworkCities().map(c => ({ c, age: mod(now.getTime() + currentOffsetHours(c.tz, now) * HOUR, 24 * HOUR) }));
+  const youngest = Math.min(...aged.map(a => a.age));
+  return aged.filter(a => a.age < youngest + HOUR / 2).map(a => a.c);
+}
+
+function playFireworks(now, demo) {
+  let places = newYearPlaces(now);
+  if (demo && !places.length) places = latestMidnightPlaces(now);
+  const points = shuffled(places.map(c => ({ x: projX(c.lon), y: projY(c.lat) })).filter(p => onMap(p.x, p.y))).slice(0, 16);
+  if (!points.length) return null;
+
+  const duration = 14000, RISE = 600, GLOW = 1300;      // ms: gesamt, Aufstieg, Verglühen
+  const perPlace = Math.max(5, Math.round(24 / points.length));      // wenige Orte feuern dafür öfter
+  const shells = points.flatMap(p => Array.from({ length: perPlace }, (_, i) => ({
+    x: p.x, y: p.y,
+    start: (i + Math.random()) / perPlace * (duration - RISE - GLOW),
+    tx: p.x + randomBetween(-14, 14), ty: p.y - randomBetween(18, 40),
+    radius: randomBetween(14, 28),
+    color: FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)],
+    sparks: Array.from({ length: 20 }, (_, k) => ({ a: (k + Math.random() * 0.6) / 20 * 2 * Math.PI, v: randomBetween(0.55, 1) })),
+  })));
+
+  return canvasAnimation(duration, (c, t) => {
+    c.lineCap = 'round';
+    for (const s of shells) {
+      const age = t - s.start;
+      if (age < 0 || age > RISE + GLOW) continue;
+      c.strokeStyle = c.fillStyle = s.color;
+      if (age < RISE) {
+        const at = k => 1 - (1 - k) ** 2;
+        const a = at(age / RISE), b = at(Math.max(0, age / RISE - 0.15));
+        c.globalAlpha = 0.8;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(s.x + (s.tx - s.x) * b, s.y + (s.ty - s.y) * b);
+        c.lineTo(s.x + (s.tx - s.x) * a, s.y + (s.ty - s.y) * a);
+        c.stroke();
+        continue;
+      }
+      const k = (age - RISE) / GLOW;
+      const spread = q => s.radius * (1 - (1 - q) ** 3), fall = q => 10 * q * q;
+      const tail = Math.max(0, k - 0.12);
+      c.globalAlpha = 1 - k * k;
+      c.lineWidth = 1.5 * (1 - k * 0.5);
+      c.beginPath();
+      for (const { a, v } of s.sparks) {
+        c.moveTo(s.tx + Math.cos(a) * v * spread(tail), s.ty + Math.sin(a) * v * spread(tail) + fall(tail));
+        c.lineTo(s.tx + Math.cos(a) * v * spread(k), s.ty + Math.sin(a) * v * spread(k) + fall(k));
+      }
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  });
+}
+
+// ---------- Sternschnuppen ----------
+
+// Nur dort, wo es gerade dunkel ist; alle fliegen ungefähr in dieselbe Richtung.
+function playMeteors(now) {
+  const sun = sunPosition(now);
+  const dark = (x, y) => onMap(x, y) && sunAltitude(unprojY(y), unprojX(x), sun) < -8;
+  const heading = Math.random() < 0.5 ? randomBetween(20, 50) : randomBetween(130, 160);
+  const duration = 16000, FLIGHT = 1300;
+  const meteors = [];
+  for (let i = 0; i < 400 && meteors.length < 20; i++) {
+    const a = (heading + randomBetween(-6, 6)) * Math.PI / 180, len = randomBetween(70, 150);
+    const x = Math.random() * cssW, y = Math.random() * cssH;
+    const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+    if (dark(x, y) && dark(x + dx, y + dy)) meteors.push({ x, y, dx, dy, width: randomBetween(1.8, 3) });
+  }
+  if (meteors.length < 4) return null;      // im Ausschnitt ist es (fast) überall hell
+  meteors.forEach((m, i) => { m.start = (i + Math.random()) / meteors.length * (duration - FLIGHT); });
+
+  return canvasAnimation(duration, (c, t) => {
+    c.lineCap = 'round';
+    c.shadowColor = '#bfe3ff';
+    c.shadowBlur = 8 * dpr;
+    for (const m of meteors) {
+      const k = (t - m.start) / FLIGHT;
+      if (k < 0 || k > 1) continue;
+      const tail = Math.max(0, k - 0.45);
+      const x0 = m.x + m.dx * tail, y0 = m.y + m.dy * tail, x1 = m.x + m.dx * k, y1 = m.y + m.dy * k;
+      const g = c.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      g.addColorStop(1, '#ffffff');
+      c.globalAlpha = Math.sin(Math.PI * Math.min(1, k + 0.15));
+      c.strokeStyle = g;
+      c.lineWidth = m.width;
+      c.beginPath();
+      c.moveTo(x0, y0);
+      c.lineTo(x1, y1);
+      c.stroke();
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(x1, y1, m.width * 0.9, 0, 2 * Math.PI);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  });
+}
+
+// ---------- Piratenschiff ----------
+
+const PIRATE_ROUTE = { lat: 15.2, west: -80.5, east: -63.5 };      // Karibik, südlich der Großen Antillen
+
+const PIRATE_SVG = `<svg viewBox="0 0 48 44"><g class="pirate-ship">
+  <path class="pirate-mast" d="M15 33V7M28 33V3M42 29L47 25"/>
+  <path class="pirate-sail" d="M8.5 10H20.5Q23.5 19 20.5 28H8.5Q11.5 19 8.5 10Z"/>
+  <path class="pirate-sail" d="M22 8H35.5Q39.5 18 35.5 28H22Q25.5 18 22 8Z"/>
+  <circle class="pirate-skull" cx="30.5" cy="15.5" r="3.2"/>
+  <path class="pirate-skull" d="M28.8 17.5H32.2V20.2H28.8Z"/>
+  <path class="pirate-bones" d="M26.5 21.2L34.5 25M34.5 21.2L26.5 25"/>
+  <circle class="pirate-sail" cx="29.3" cy="15.6" r=".85"/><circle class="pirate-sail" cx="31.7" cy="15.6" r=".85"/>
+  <path class="pirate-flag" d="M28 2.5Q24 .5 20 3Q24 4 20 6.5Q24 5 28 7Z"/>
+  <path class="pirate-hull" d="M3 27L9 30H37L45 28Q42 39 36 40H11Q5 38 3 27Z"/>
+  <circle class="pirate-port" cx="14" cy="34.5" r="1.2"/><circle class="pirate-port" cx="21" cy="34.5" r="1.2"/><circle class="pirate-port" cx="28" cy="34.5" r="1.2"/><circle class="pirate-port" cx="35" cy="34.5" r="1.2"/>
+  </g><path class="sea-line" d="M1 40Q5 37.5 9 40T17 40T25 40T33 40T41 40T48 40"/>
+</svg>`;
+
+function playPirates() {
+  const x0 = projX(PIRATE_ROUTE.west), x1 = x0 + (PIRATE_ROUTE.east - PIRATE_ROUTE.west) * VIEW.kx;
+  const y = projY(PIRATE_ROUTE.lat);
+  if (!onMap(x0, y) || !onMap(x1, y)) return null;
+  const w = clampNum((x1 - x0) * 0.4, 30, 64), h = w * 44 / 48;
+  const east = Math.random() < 0.5;
+  const at = k => `translate(${(east ? x0 + (x1 - x0) * k : x1 - (x1 - x0) * k) - w / 2}px, ${y - h / 2}px) scaleX(${east ? 1 : -1})`;
+  const el = surpriseLayer();
+  const ship = surpriseSprite(el, w, h, PIRATE_SVG);
+  return {
+    el,
+    anim: ship.animate([
+      { transform: at(0), opacity: 0 },
+      { transform: at(0.08), opacity: 1, offset: 0.08 },
+      { transform: at(0.92), opacity: 1, offset: 0.92 },
+      { transform: at(1), opacity: 0 },
+    ], { duration: 26000, fill: 'both' }),
+  };
+}
+
+// ---------- Wal ----------
+
+// Stellen auf hoher See, weit weg von Land [Breite, Länge].
+const WHALE_SPOTS = [
+  [40, -42], [52, -30], [28, -45], [-30, -18], [-46, -25], [45, -150], [33, -140], [42, 175],
+  [-15, -115], [-42, -125], [-45, -160], [-35, 80], [-46, 60], [-22, 85], [-48, 120],
+];
+
+const WHALE_SVG = `<svg viewBox="0 0 64 52">
+  <defs><clipPath id="whaleWater"><rect x="-10" y="-20" width="84" height="60"/></clipPath></defs>
+  <g clip-path="url(#whaleWater)">
+    <g class="whale-body"><path d="M5 46Q5 25 26 23Q45 22 58 46Z"/><path class="whale-fin" d="M40 26.5Q45 22 47 23.5Q45.5 27 46.5 30Z"/><circle class="whale-eye" cx="13.5" cy="35" r="1.3"/></g>
+    <path class="whale-tail" d="M30 52Q32 36 31.5 27Q22 27 17 18Q27 16 33 23Q39 16 49 18Q44 27 35.5 27Q36 38 40 52Z"/>
+  </g>
+  <path class="whale-spout" d="M22 21V11M22 12Q21 5 14 7Q11.5 8 11 11M22 12Q23 5 30 7Q32.5 8 33 11M22 10Q21.5 4 22 2"/>
+  <path class="sea-line" d="M2 40Q7 37.5 12 40T22 40T32 40T42 40T52 40T62 40M12 45Q17 43 22 45T32 45T42 45T52 45"/>
+</svg>`;
+
+function playWhale() {
+  const w = 46, h = w * 52 / 64;
+  const spots = WHALE_SPOTS.map(([lat, lon]) => ({ x: projX(lon), y: projY(lat) })).filter(p => onMap(p.x, p.y, -w / 2));
+  if (!spots.length) return null;
+  const { x, y } = spots[Math.floor(Math.random() * spots.length)];
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const el = surpriseLayer();
+  const whale = surpriseSprite(el, w, h, WHALE_SVG);
+  whale.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scaleX(${dir})`;
+
+  // Rücken taucht auf, bläst, taucht ab; danach hebt sich kurz die Schwanzflosse.
+  const opts = { duration: 11000, easing: 'linear', fill: 'both' };
+  const rise = (sel, hidden, [up0, up1, down0, down1]) => {
+    const below = { transform: `translateY(${hidden}px)`, easing: 'ease-in-out' }, above = { transform: 'none', easing: 'ease-in-out' };
+    whale.querySelector(sel).animate([
+      { ...below, offset: 0 }, { ...below, offset: up0 }, { ...above, offset: up1 },
+      { ...above, offset: down0 }, { ...below, offset: down1 }, { ...below, offset: 1 },
+    ], opts);
+  };
+  rise('.whale-body', 22, [0.06, 0.2, 0.52, 0.64]);
+  rise('.whale-tail', 26, [0.64, 0.74, 0.82, 0.92]);
+  whale.querySelector('.whale-spout').animate([
+    { opacity: 0, transform: 'scaleY(0)', offset: 0 }, { opacity: 0, transform: 'scaleY(0)', offset: 0.22 },
+    { opacity: 1, transform: 'scaleY(1)', offset: 0.28 }, { opacity: 1, transform: 'scaleY(0.85)', offset: 0.38 },
+    { opacity: 0, transform: 'scaleY(1)', offset: 0.48 }, { opacity: 0, transform: 'scaleY(1)', offset: 1 },
+  ], opts);
+  const anim = whale.animate([
+    { opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.93 }, { opacity: 0 },
+  ], opts);
+  return { el, anim };
 }
