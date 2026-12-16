@@ -186,7 +186,7 @@ const DEFAULT_SETTINGS = {
   showIssTrack: true, showTiangongTrack: true, showHubbleTrack: true, tempUnit: 'c', clock: '24', showQuakes: false, quakeMinMag: 4.5,
   showVolcanoes: false, volcanoMinVei: 0,
   showAurora: false, showClouds: false, showGrid: false, showOtherDay: false, showTwilight: false, showGoldenHour: false, showWorkHours: false, showStorms: false, mapStyle: 'flat', projection: 'equirect', lang: DEFAULT_LANG,
-  nightShade: 100, mapView: { lon: 0, lat: 12, lonSpan: 360, latSpan: 144 },
+  surprises: true, nightShade: 100, mapView: { lon: 0, lat: 12, lonSpan: 360, latSpan: 144 },
 };
 
 // Wählbare Mindeststärken für die Erdbebenanzeige (Momenten-Magnitude).
@@ -324,6 +324,7 @@ async function loadSettings() {
     showGoldenHour: s.showGoldenHour === true,
     showWorkHours: s.showWorkHours === true,
     showStorms: s.showStorms === true,
+    surprises: s.surprises !== false,
     quakeMinMag: validQuakeMag(Number(s.quakeMinMag)),
     volcanoMinVei: validVolcanoVei(Number(s.volcanoMinVei)),
     mapStyle: validMapStyle(s.mapStyle),
@@ -363,6 +364,7 @@ async function saveSettings(settings) {
     showGoldenHour: !!settings.showGoldenHour,
     showWorkHours: !!settings.showWorkHours,
     showStorms: !!settings.showStorms,
+    surprises: settings.surprises !== false,
     quakeMinMag: validQuakeMag(Number(settings.quakeMinMag)),
     volcanoMinVei: validVolcanoVei(Number(settings.volcanoMinVei)),
     mapStyle: validMapStyle(settings.mapStyle),
