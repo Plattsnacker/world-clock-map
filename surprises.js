@@ -14,12 +14,13 @@
 //
 // Zum Testen außerhalb der Saison: newtab.html?surprise=<id>, z. B. ?surprise=santa, oder ?surprise=all für alle zugleich.
 
-// Vorschau: true spielt beim Öffnen jedes Tabs sofort alle Überraschungen, unabhängig von Datum und
-// Zufall (wie ?surprise=all). Für den normalen Betrieb auf false setzen.
-const SURPRISE_PREVIEW = false;
+// Vorschau: Die hier genannte Überraschung (id oder 'all') startet beim Öffnen jedes Tabs sofort,
+// unabhängig von Datum und Zufall, wie mit ?surprise=<id>. Für den normalen Betrieb leer lassen.
+const SURPRISE_PREVIEW = '';
 const SURPRISE_FIRST_DELAY = [3000, 8000];             // ms nach dem Öffnen des Tabs
 const SURPRISE_PAUSE = [10 * 60000, 20 * 60000];       // ms zwischen zwei Versuchen in offenen Tabs
 const SURPRISE_FIXED_CHECK = 3600000;                  // ms, so oft nach festen Startzeitpunkten sehen
+const HOUR = 3600000;
 const ARCTIC_CIRCLE = 66.56;
 
 const randomBetween = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -56,6 +57,15 @@ const SURPRISES = [
     play: playPirates,
   },
   {
+    id: 'witch',      // Walpurgisnacht und Halloween, jeweils bis 4 Uhr am nächsten Morgen
+    active: d => {
+      const evening = new Date(d.getTime() - 4 * HOUR);
+      return isBetweenDays(evening, 4, 30, 30) || isBetweenDays(evening, 10, 31, 31);
+    },
+    chance: () => 0.3,
+    play: playWitch,
+  },
+  {
     id: 'meteors',      // Perseiden und Geminiden um ihr Maximum
     active: d => isBetweenDays(d, 8, 10, 14) || isBetweenDays(d, 12, 12, 15),
     chance: () => 0.2,
@@ -86,7 +96,7 @@ function setSurprises(on) {
   if (!on) { cancelSurprise(); return; }
 
   const now = new Date();
-  const id = new URLSearchParams(location.search).get('surprise') || (SURPRISE_PREVIEW ? 'all' : '');
+  const id = new URLSearchParams(location.search).get('surprise') || SURPRISE_PREVIEW;
   const demo = SURPRISES.filter(s => id === 'all' || s.id === id);
   const first = demo.length ? null : pickSurprise(now, s => s.chance(now));
   if (demo.length) scheduleSurprise([500, 500], demo, true);
@@ -267,7 +277,6 @@ function playSanta() {
 // ---------- Silvesterfeuerwerk ----------
 
 const FIREWORK_COLORS = ['#ffd54a', '#ff5a5f', '#4fd1ff', '#7df08a', '#ff8ae2', '#ffffff'];
-const HOUR = 3600000;
 
 // Zeitpunkt (ms), zu dem in der Zeitzone das neue Jahr beginnt: das nächste oder, Anfang Januar, das gerade begonnene.
 function newYearMoment(tz, now) {
@@ -487,4 +496,47 @@ function playWhale() {
     { opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.93 }, { opacity: 0 },
   ], opts);
   return { el, anim };
+}
+
+// ---------- Hexe ----------
+
+const WITCH_SVG = `<svg viewBox="0 0 64 44">
+  <path class="witch-straw" d="M17 31.3L3 27Q0 33 1.5 40L18 34.5Z"/>
+  <path class="witch-straw-line" d="M15 32.2L4 31M15 33L3.5 35.5"/>
+  <path class="witch-broom" d="M15 33L61 27.5"/>
+  <path class="witch-cape" d="M32 17.5Q21 20 16 28Q23 27.5 28 32Z"/>
+  <path class="witch-leg" d="M34 31L40 35.5L38.5 39.5H42.5"/>
+  <path class="witch-dress" d="M26 32.5Q25 22 31.5 17L37 17.5Q41 25 41 31Z"/>
+  <path class="witch-arm" d="M34.5 21L45 28.5"/>
+  <path class="witch-hair" d="M34 10Q27 13 25.5 21Q31 20 35.5 16Z"/>
+  <path class="witch-skin" d="M39 11.8L43.8 14L39 15.4Z"/><circle class="witch-skin" cx="36.5" cy="13" r="3.8"/>
+  <circle class="witch-eye" cx="38" cy="12.6" r=".7"/>
+  <path class="witch-hat" d="M30 10Q30.5 4 24.5 1Q34 -.5 40.5 8.2Z"/><ellipse class="witch-hat" cx="35.5" cy="9.4" rx="8.5" ry="1.5" transform="rotate(-9 35.5 9.4)"/>
+  <path class="witch-band" d="M30.1 8.6Q35 8.6 39.3 6.7L40.5 8.2Q35.5 10 30 10Z"/>
+  <path class="witch-cat" d="M50 28.4Q49.5 23 53 22L52.3 18.2L54.3 19.5H56L57.8 18.2L57.5 22.5Q56.5 24 56 24.2L56.3 27.8Z"/><path class="witch-tail" d="M50.5 27.5Q46.5 25 48.5 21.5"/>
+</svg>`;
+
+// Fliegt in Wellen quer über die Karte und dabei genau vor dem Mond vorbei. Ist er ausgeblendet
+// oder nicht im Ausschnitt, geht es auf zufälliger Höhe durchs obere Kartendrittel.
+function playWitch(now) {
+  const w = 60, h = w * 44 / 64;
+  if (cssH < h * 2) return null;
+  const moon = moonPosition(now);
+  const moonX = projX(moon.lon), moonY = projY(moon.lat);
+  const toMoon = SHOW_MOON && onMap(moonX, moonY, -h / 2);
+  const x0 = toMoon ? moonX : cssW / 2;
+  const y0 = toMoon ? moonY : randomBetween(Math.min(h, cssH / 2), Math.max(cssH / 3, h));
+  const dir = Math.random() < 0.5 ? 1 : -1;
+
+  const steps = 60, dist = cssW + w, wave = Math.min(22, cssH * 0.06), length = Math.max(300, cssW / 3);
+  const frames = Array.from({ length: steps + 1 }, (_, i) => {
+    const cx = dir > 0 ? -w / 2 + i / steps * dist : cssW + w / 2 - i / steps * dist;
+    const phase = (cx - x0) / length * 2 * Math.PI;      // 0 am Mond: dort genau auf seiner Höhe
+    const cy = clampNum(y0 + wave * Math.sin(phase), h / 2, cssH - h / 2);
+    const tilt = dir * Math.atan(wave * Math.cos(phase) * 2 * Math.PI / length) * 180 / Math.PI;
+    return { transform: `translate(${cx - w / 2}px, ${cy - h / 2}px) scaleX(${dir}) rotate(${tilt}deg)` };
+  });
+  const el = surpriseLayer();
+  const witch = surpriseSprite(el, w, h, WITCH_SVG);
+  return { el, anim: witch.animate(frames, { duration: 18000, easing: 'linear', fill: 'both' }) };
 }

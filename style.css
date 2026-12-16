@@ -263,3 +263,16 @@ body {
 .whale-eye { fill: var(--bg); }
 .whale-spout { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; transform-origin: 22px 22px; }
 @keyframes pirate-roll { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+
+.witch-straw { fill: #d9a441; }
+.witch-straw-line { fill: none; stroke: #8a5a1f; stroke-width: 0.7; }
+.witch-broom { fill: none; stroke: #a8703a; stroke-width: 1.8; stroke-linecap: round; }
+.witch-cape { fill: #5b34a0; }
+.witch-dress, .witch-hat { fill: #8656d6; }
+.witch-arm { fill: none; stroke: #9d72e6; stroke-width: 2.6; stroke-linecap: round; }
+.witch-leg { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.witch-hair, .witch-band { fill: #ff8a3d; }
+.witch-skin { fill: #9ccc65; }
+.witch-eye { fill: #1b1e26; }
+.witch-cat { fill: var(--text); }
+.witch-tail { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-linecap: round; }
