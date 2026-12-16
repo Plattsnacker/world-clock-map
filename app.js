@@ -593,7 +593,11 @@ function animateMarks(ms) {
 function startMarkAnimation() {
   if (!animId && hasAnimatedMarks()) animId = requestAnimationFrame(animateMarks);
 }
-reducedMotion.addEventListener('change', () => { compose(performance.now()); startMarkAnimation(); });
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) cancelSurprise();
+  compose(performance.now());
+  startMarkAnimation();
+});
 
 // ---------- Polarlicht ----------
 
@@ -1231,6 +1235,7 @@ function fitView(availW, availH) {
 }
 
 function resize() {
+  cancelSurprise();   // Flugbahn gilt nur für die bisherige Kartengröße
   const availW = mapWrap.clientWidth - 48;
   const availH = mapWrap.clientHeight - 32 - 50; // Padding + Zeitzonenleiste
   ({ w: cssW, h: cssH } = fitView(availW, availH));
@@ -2675,6 +2680,7 @@ function tick() {
   refreshAurora();
   refreshClouds();
   refreshStorms();
+  setSurprises(settings.surprises);
 
   onThemeChanged(setTheme);
 
@@ -2725,6 +2731,7 @@ function tick() {
     if (SHOW_AURORA && !aurora) refreshAurora();
     if (SHOW_CLOUDS && !clouds) refreshClouds();
     if (SHOW_STORMS && !stormsLoaded) refreshStorms();
+    setSurprises(s.surprises);
   });
 
   // openOptionsPage schlägt fehl, wenn Chrome noch ein Manifest ohne options_ui

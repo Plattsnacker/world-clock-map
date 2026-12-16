@@ -36,6 +36,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
 - **Mark other date (optional)**: Time zone bands where it is already a different day than for you (already tomorrow or still yesterday) are finely hatched on the map and in the time zone bar. There the time zone bar also shows the weekday, and the legend explains the hatching.
 - **Time zone bar**: Below the map, the current time is shown for every zone from UTC−12 to UTC+12.
 - **Header**: Local time with seconds, date with calendar week (ISO 8601) and day of the year, time zone name and UTC offset.
+- **Little surprises**: Every now and then something unexpected happens on the map. Can be switched off at the end of the settings page.
 - **Settings page**:
   - Twelve colour themes (Night, Light, Atlas, Ocean, Sunset, Terminal, Autumn, High contrast, Rosé, Neon, Golden, Meadow) with preview
   - Custom theme: all map and interface colours as well as the night intensity can be set freely
@@ -51,6 +52,7 @@ Browser extension (Manifest V3) for Chrome and Firefox that replaces the "New Ta
   - Search by city, country or time zone
   - "Select all", "None" and "Default", also per region
   - Add custom cities with name, IANA time zone (e.g. `Europe/Berlin`), country (optional, for the flag) and coordinates
+  - Little surprises (on by default): unobtrusive switch at the very end of the page
   - Changes are saved immediately and applied to open tabs.
 
 ## Installation
@@ -142,6 +144,7 @@ weltkarte/
 ├── storms.js                  Load tropical cyclones from GDACS, reduce them to track, forecast and cone of uncertainty, and cache them
 ├── volcanoes.js               Load and cache ongoing volcanic eruptions from the Global Volcanism Program
 ├── clouds.js                  Load and cache the current cloud image from Live Cloud Maps, crop it to the map section
+├── surprises.js              Little surprises: pick the moment, play the animation above the map
 ├── data/countries-110m.json   Country outlines as TopoJSON (scale 1:110 million)
 ├── data/relief.jpg            Gray shaded relief for the "Relief" map style (Natural Earth, 4000 × 1600 px, cropped to 84° N … 60° S)
 ├── tools/PrepRelief.java      Generates data/relief.jpg from the Natural Earth raster GRAY_50M_SR_OB (not used at runtime)
@@ -177,6 +180,7 @@ weltkarte/
 - **ISS, Tiangong, Hubble**: The position is calculated locally from the orbital elements (two-line elements; NORAD numbers 25544, 48274 for Tiangong's core module Tianhe, 20580): a Kepler orbit with the secular perturbations caused by the Earth's oblateness (J2) and the orbital decay caused by the residual atmosphere, converted to geographic coordinates via sidereal time and the WGS84 ellipsoid. With fresh orbital elements, the deviation from a full SGP4 calculation is a few to a few tens of kilometres, i.e. less than one pixel to a few pixels on the map. CelesTrak allows requests from any origin (CORS); no host permission is needed.
 - **Volcanoes**: The extension queries the Global Volcanism Program's WFS service (layer `GVP-VOTW:E3WebApp_Eruptions1960`, filter `ContinuingEruption='True'`), which returns position, start and the highest VEI reached so far for each eruption. The service sends no CORS headers; the settings page requests the optional host permission via `chrome.permissions.request()` when the display is switched on.
 - **Cloud cover**: `clouds.js` downloads `clouds.jpg` (2048 × 1024) from "Live Cloud Maps", an equirectangular world map made from infrared images of EUMETSAT's geostationary satellites (bright = cold, i.e. high or dense clouds). The service sends CORS headers, so no host permission is needed. The image is cached as a data URL in `chrome.storage.local`, re-requested via ETag with `cache: 'no-cache'` after 30 minutes and reused offline for up to 12 hours. On loading it is cropped to the map section and the grey value converted into a density: below 70 cloud-free (hides cold ground, which the infrared image shows as grey), full opacity from 220. `app.js` colours a layer from it in the theme's cloud colour (`COLORS.cloud`, `COLORS.cloudAlpha`; white with the "satellite" style) and draws it before the night shade.
+- **Little surprises**: `surprises.js` holds the list `SURPRISES`, each entry with its period, the probability when a tab is opened and a start function. In tabs left open, another attempt follows every 10 to 20 minutes. The animations run as SVG in a separate layer above the canvas without redrawing the map, accept no mouse events and fetch nothing from the network. They are skipped in hidden tabs and with reduced motion (`prefers-reduced-motion`). For testing, a surprise can be started shortly after loading with `newtab.html?surprise=<id>`, even outside its period.
 - **Languages**: All texts live in `i18n.js` (object `STRINGS`, one block per language with the same keys). Static texts in the HTML pages carry `data-i18n` attributes; dynamic texts are fetched in code via `tr(key, params)`. If a key is missing, German is used. Dates, weekdays, decimal separators and country names come from `Intl` according to the language. The exception is Low German (`nds`): browsers do not support it and would fall back to their own language. It therefore uses `de-DE` as its locale, and weekdays and months are defined in `STRINGS.nds` (`date.weekdays`, `date.weekdaysShort`, `date.months`).
 - **Time zones**: All times come from the browser's time zone database via `Intl.DateTimeFormat`. Daylight saving time is therefore taken into account automatically.
 - **Twilight zones**: Each line is a small circle at an angular distance of 90° + depth around the subsolar point. It is sampled in 2° steps of bearing, the longitudes are unwrapped and drawn at both map edges with `forEachWrap`. This keeps the lines correct even when they enclose a pole and run once around the globe. The phase in the tooltip comes from the sun's altitude at the location, computed from the same subsolar point as the night shade.

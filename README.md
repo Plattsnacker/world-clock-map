@@ -36,6 +36,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
 - **Anderes Datum markieren (optional)**: Zeitzonen-Streifen, in denen schon ein anderer Tag ist als bei dir (schon morgen oder noch gestern), sind auf Karte und Zeitzonenleiste fein schraffiert. In der Zeitzonenleiste steht dort zusätzlich der Wochentag, die Legende erklärt die Schraffur.
 - **Zeitzonenleiste**: Unter der Karte steht für jede Zone von UTC−12 bis UTC+12 die aktuelle Uhrzeit.
 - **Kopfzeile**: Lokale Uhrzeit mit Sekunden, Datum mit Kalenderwoche (nach ISO 8601) und Tag des Jahres, Zeitzonenname und UTC-Versatz.
+- **Kleine Überraschungen**: Ab und zu passiert auf der Karte etwas Unerwartetes. Lässt sich am Ende der Einstellungsseite abschalten.
 - **Einstellungsseite**:
   - Zwölf Farb-Themes (Nacht, Hell, Atlas, Ozean, Abendrot, Terminal, Herbst, Hochkontrast, Rosé, Neon, Golden, Wiese) mit Vorschau
   - Eigenes Theme: alle Karten- und Oberflächenfarben sowie die Nachtintensität frei einstellbar
@@ -51,6 +52,7 @@ Browser-Erweiterung (Manifest V3) für Chrome und Firefox, die die Seite „Neue
   - Suche nach Stadt, Land oder Zeitzone
   - „Alle auswählen“, „Keine“ und „Standard“, auch einzeln pro Region
   - Eigene Städte mit Name, IANA-Zeitzone (z. B. `Europe/Berlin`), Land (optional, für die Flagge) und Koordinaten anlegen
+  - Kleine Überraschungen (standardmäßig an): unauffälliger Schalter ganz am Seitenende
   - Änderungen werden sofort gespeichert und in offenen Tabs übernommen.
 
 ## Installation
@@ -142,6 +144,7 @@ weltkarte/
 ├── storms.js                  Tropische Wirbelstürme von GDACS laden, auf Zugbahn, Vorhersage und Unsicherheitskegel reduzieren und cachen
 ├── volcanoes.js               Andauernde Vulkanausbrüche vom Global Volcanism Program laden und cachen
 ├── clouds.js                  Aktuelles Wolkenbild von Live Cloud Maps laden und cachen, auf den Kartenausschnitt zuschneiden
+├── surprises.js              Kleine Überraschungen: Zeitpunkt auswählen, Animation über der Karte abspielen
 ├── data/countries-110m.json   Länderumrisse als TopoJSON (Maßstab 1:110 Mio.)
 ├── data/relief.jpg            Graurelief für den Kartenstil „Relief“ (Natural Earth, 4000 × 1600 px, auf 84° N … 60° S zugeschnitten)
 ├── tools/PrepRelief.java      Erzeugt data/relief.jpg aus dem Natural-Earth-Raster GRAY_50M_SR_OB (nicht Teil der Laufzeit)
@@ -177,6 +180,7 @@ weltkarte/
 - **ISS, Tiangong, Hubble**: Aus den Bahnelementen (Two-Line Elements) wird die Position lokal berechnet (NORAD-Nummern 25544, 48274 für das Tiangong-Kernmodul Tianhe, 20580): Kepler-Bahn mit den säkularen Störungen durch die Erdabplattung (J2) und dem Bahnabfall durch die Restatmosphäre, Umrechnung in geografische Koordinaten über die Sternzeit und das WGS84-Ellipsoid. Mit frischen Bahnelementen liegt die Abweichung zu einer vollständigen SGP4-Rechnung bei wenigen bis einigen zehn Kilometern, auf der Karte weniger als ein Pixel bis wenige Pixel. CelesTrak erlaubt Anfragen von jeder Herkunft (CORS), eine Host-Berechtigung ist nicht nötig.
 - **Vulkane**: Abgefragt wird der WFS-Dienst des Global Volcanism Program (Ebene `GVP-VOTW:E3WebApp_Eruptions1960`, Filter `ContinuingEruption='True'`), der je Ausbruch Position, Beginn und den höchsten bisher erreichten VEI liefert. Der Dienst sendet keine CORS-Header; die optionale Host-Berechtigung fragt die Einstellungsseite beim Einschalten über `chrome.permissions.request()` an.
 - **Bewölkung**: `clouds.js` lädt `clouds.jpg` (2048 × 1024) von „Live Cloud Maps“, eine Weltkarte in Plattkarten-Projektion aus Infrarotbildern der geostationären Satelliten von EUMETSAT (hell = kalte, also hohe oder dichte Wolken). Der Dienst sendet CORS-Header, eine Host-Berechtigung ist nicht nötig. Das Bild wird als Data-URL in `chrome.storage.local` gecacht, nach 30 Minuten mit `cache: 'no-cache'` per ETag neu angefragt und offline bis zu 12 Stunden weiterverwendet. Beim Laden wird es auf den Kartenausschnitt zugeschnitten und der Grauwert in eine Dichte umgerechnet: unter 70 wolkenfrei (blendet kalten Erdboden aus, den das Infrarotbild grau zeigt), ab 220 volle Deckkraft. `app.js` färbt daraus eine Ebene in der Wolkenfarbe des Themes (`COLORS.cloud`, `COLORS.cloudAlpha`; beim Stil „Satellit“ weiß) und zeichnet sie vor dem Nachtschatten.
+- **Kleine Überraschungen**: `surprises.js` enthält die Liste `SURPRISES`, je Eintrag mit Zeitraum, Wahrscheinlichkeit beim Öffnen eines Tabs und Startfunktion. In länger offenen Tabs folgt alle 10 bis 20 Minuten ein weiterer Versuch. Die Animationen laufen als SVG in einer eigenen Ebene über dem Canvas, ohne dass die Karte neu gezeichnet wird, nehmen keine Mausereignisse an und rufen nichts aus dem Netz ab. In verborgenen Tabs und bei reduzierter Bewegung (`prefers-reduced-motion`) entfallen sie. Zum Testen lässt sich eine Überraschung mit `newtab.html?surprise=<id>` kurz nach dem Laden starten, auch außerhalb ihres Zeitraums.
 - **Sprachen**: Alle Texte stehen in `i18n.js` (Objekt `STRINGS`, je Sprache ein Block mit denselben Schlüsseln). Statische Texte in den HTML-Seiten tragen `data-i18n`-Attribute, dynamische Texte holt der Code über `tr(key, params)`. Fehlt ein Schlüssel, wird Deutsch verwendet. Datum, Wochentage, Dezimaltrennzeichen und Ländernamen kommen über `Intl` passend zur Sprache. Ausnahme Plattdeutsch (`nds`): Browser kennen es nicht und würden auf ihre eigene Sprache zurückfallen. Dafür gilt `de-DE` als Locale, Wochentage und Monate stehen in `STRINGS.nds` (`date.weekdays`, `date.weekdaysShort`, `date.months`).
 - **Zeitzonen**: Alle Uhrzeiten kommen über `Intl.DateTimeFormat` aus der Zeitzonendatenbank des Browsers. Sommerzeit wird dadurch automatisch berücksichtigt.
 - **Dämmerungszonen**: Jede Linie ist ein Kleinkreis im Winkelabstand 90° + Tiefe um den Sonnenzenit. Er wird in 2°-Schritten über den Richtungswinkel abgetastet, die Längen werden stetig fortgeführt und mit `forEachWrap` an beiden Kartenrändern gezeichnet. So stimmen die Linien auch, wenn sie einen Pol umschließen und einmal um die Erde laufen. Die Phase im Tooltip ergibt sich aus der Sonnenhöhe am Ort, berechnet aus demselben Sonnenzenit wie der Nachtschatten.
