@@ -277,6 +277,30 @@ body {
 .kraken-sway { transform-origin: 18px 56px; animation: kraken-sway 1.9s ease-in-out infinite alternate; }
 .kraken-sway.late { animation-duration: 1.5s; animation-delay: -0.8s; }
 @keyframes kraken-sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+.bigfoot-fir { fill: #2f7a4b; stroke: #17402a; stroke-width: 0.8; stroke-linejoin: round; }
+.bigfoot-trunk { fill: #7a5230; }
+.bigfoot-ground { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-linecap: round; opacity: 0.75; }
+.bigfoot-fur { fill: #8a5a35; }
+.bigfoot-limb, .bigfoot-arm { fill: none; stroke: #8a5a35; stroke-linecap: round; stroke-linejoin: round; }
+.bigfoot-limb { stroke-width: 4.4; transform-origin: 42px 35px; animation: bigfoot-step 0.75s ease-in-out infinite alternate; }
+.bigfoot-arm { stroke-width: 3.4; transform-origin: 42px 23px; animation: bigfoot-step 0.75s ease-in-out infinite alternate; }
+.bigfoot-limb.late, .bigfoot-arm.late { animation-direction: alternate-reverse; }
+.bigfoot-far { filter: brightness(0.7); }
+.bigfoot-face { fill: #d3a377; }
+.bigfoot-eye { fill: #1d120a; }
+.bigfoot-mouth { fill: none; stroke: #1d120a; stroke-width: 0.7; stroke-linecap: round; }
+@keyframes bigfoot-step { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+.yeti-rock { fill: #6d7f93; stroke: #3b4858; stroke-width: 0.7; stroke-linejoin: round; }
+.yeti-snow { fill: #f4f8fc; stroke: #9db2c6; stroke-width: 0.5; stroke-linejoin: round; }
+.yeti-fur { fill: #dfeaf5; stroke: #54687d; stroke-width: 0.8; stroke-linejoin: round; }
+.yeti-face { fill: #7fa6cc; }
+.yeti-eye { fill: #14202d; }
+.yeti-tooth { fill: #ffffff; }
+.yeti-claw { fill: none; stroke: #54687d; stroke-width: 1; stroke-linecap: round; }
+.yeti-arm { transform-origin: 35px 30px; }
+.yeti-mouth { transform-origin: 42px 27.8px; }
+.yeti-flakes { fill: #ffffff; stroke: #9db2c6; stroke-width: 0.3; animation: yeti-snowfall 2.4s linear infinite; }
+@keyframes yeti-snowfall { from { transform: translateY(-5px); opacity: 0; } 30%, 70% { opacity: 1; } to { transform: translateY(8px); opacity: 0; } }
 @keyframes pirate-roll { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
 .witch-straw { fill: #d9a441; }
