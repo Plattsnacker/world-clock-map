@@ -78,6 +78,13 @@ const SURPRISES = [
     again: 0.05,
     play: playWhale,
   },
+  {
+    id: 'nautilus',      // Kapitän Nemos U-Boot aus „20.000 Meilen unter dem Meer“
+    active: () => true,
+    chance: () => 0.02,
+    again: 0.05,
+    play: playNautilus,
+  },
 ];
 
 // ---------- Ablauf ----------
@@ -448,13 +455,21 @@ function playPirates() {
   };
 }
 
-// ---------- Wal ----------
+// ---------- Hohe See ----------
 
-// Stellen auf hoher See, weit weg von Land [Breite, Länge].
-const WHALE_SPOTS = [
+// Stellen weit weg von Land [Breite, Länge], für Wal und Nautilus.
+const OCEAN_SPOTS = [
   [40, -42], [52, -30], [28, -45], [-30, -18], [-46, -25], [45, -150], [33, -140], [42, 175],
   [-15, -115], [-42, -125], [-45, -160], [-35, 80], [-46, 60], [-22, 85], [-48, 120],
 ];
+
+// Zufällige Stelle in Kartenpixeln, um die herum waagerecht „margin“ Platz ist; null, wenn keine im Ausschnitt liegt.
+function randomOceanSpot(margin) {
+  const spots = OCEAN_SPOTS.map(([lat, lon]) => ({ x: projX(lon), y: projY(lat) })).filter(p => onMap(p.x, p.y, -margin));
+  return spots.length ? spots[Math.floor(Math.random() * spots.length)] : null;
+}
+
+// ---------- Wal ----------
 
 const WHALE_SVG = `<svg viewBox="0 0 64 52">
   <defs><clipPath id="whaleWater"><rect x="-10" y="-20" width="84" height="60"/></clipPath></defs>
@@ -468,9 +483,9 @@ const WHALE_SVG = `<svg viewBox="0 0 64 52">
 
 function playWhale() {
   const w = 46, h = w * 52 / 64;
-  const spots = WHALE_SPOTS.map(([lat, lon]) => ({ x: projX(lon), y: projY(lat) })).filter(p => onMap(p.x, p.y, -w / 2));
-  if (!spots.length) return null;
-  const { x, y } = spots[Math.floor(Math.random() * spots.length)];
+  const spot = randomOceanSpot(w / 2);
+  if (!spot) return null;
+  const { x, y } = spot;
   const dir = Math.random() < 0.5 ? 1 : -1;
   const el = surpriseLayer();
   const whale = surpriseSprite(el, w, h, WHALE_SVG);
@@ -494,6 +509,63 @@ function playWhale() {
   ], opts);
   const anim = whale.animate([
     { opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.93 }, { opacity: 0 },
+  ], opts);
+  return { el, anim };
+}
+
+// ---------- Nautilus ----------
+
+// Spindelförmiger Rumpf mit Rammsporn, Steuerhaus und Scheinwerfer, Bug rechts; Wasserlinie bei y = 32.
+const NAUTILUS_SVG = `<svg viewBox="0 0 84 44">
+  <defs>
+    <clipPath id="nautilusWater"><rect x="-20" y="-20" width="140" height="52"/></clipPath>
+    <linearGradient id="nautilusBeam"><stop offset="0" stop-color="#ffe28a" stop-opacity=".85"/><stop offset="1" stop-color="#ffe28a" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g clip-path="url(#nautilusWater)"><g class="nautilus-boat">
+    <path class="nautilus-beam" d="M53 15.5L84 8V23L53 17.5Z" fill="url(#nautilusBeam)"/>
+    <path class="nautilus-brass" d="M12 25L3 15.5Q10 16 19 22Z"/>
+    <path class="nautilus-brass" d="M70 25.5L83 28.5L70 31.5Z"/>
+    <path class="nautilus-hull" d="M4 29Q20 19 42 19Q62 19 74 28.5Q62 38 42 38Q20 38 4 29Z"/>
+    <path class="nautilus-brass" d="M24 20.8L27 17.5L29 20L32 16.5L34 19.5L37 15.5L38.5 19.5L36 21Z"/>
+    <path class="nautilus-hull" d="M36 20.5Q37 12 45 12Q52 12 54.5 20.5Z"/>
+    <path class="nautilus-seam" d="M9 28.5Q40 24.5 70 28.2M22 22.5Q20.5 28 22 34M61 22Q63 28 61 34"/>
+    <circle class="nautilus-window" cx="44.5" cy="17" r="2.1"/><circle class="nautilus-window" cx="51" cy="16.5" r="1.7"/>
+    <circle class="nautilus-window" cx="31" cy="23.6" r="1.2"/><circle class="nautilus-window" cx="37" cy="23.3" r="1.2"/><circle class="nautilus-window" cx="54" cy="23.4" r="1.2"/>
+  </g></g>
+  <g class="nautilus-bubbles"><circle cx="34" cy="29" r="1.8"/><circle cx="41" cy="25.5" r="2.4"/><circle cx="48" cy="29" r="1.5"/><circle cx="45" cy="20.5" r="1.3"/></g>
+  <path class="sea-line" d="M2 32Q7 29.5 12 32T22 32T32 32T42 32T52 32T62 32T72 32T82 32M14 37Q19 35 24 37T34 37T44 37T54 37T64 37"/>
+</svg>`;
+
+// Blasen kündigen das Boot an, es taucht mit dem Bug voran auf, fährt mit Licht ein Stück und taucht wieder ab.
+function playNautilus() {
+  const w = 64, h = w * 44 / 84, way = 36;      // way: Fahrstrecke in px
+  const spot = randomOceanSpot((w + way) / 2);
+  if (!spot) return null;
+  const { x, y } = spot;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const el = surpriseLayer();
+  const sub = surpriseSprite(el, w, h, NAUTILUS_SVG);
+  const opts = { duration: 14000, easing: 'linear', fill: 'both' };
+
+  const below = angle => ({ transform: `translateY(34px) rotate(${angle}deg)`, easing: 'ease-in-out' });
+  const above = { transform: 'none', easing: 'ease-in-out' };
+  sub.querySelector('.nautilus-boat').animate([
+    { ...below(-16), offset: 0 }, { ...below(-16), offset: 0.12 }, { ...above, offset: 0.3 },
+    { ...above, offset: 0.74 }, { ...below(16), offset: 0.92 }, { ...below(16), offset: 1 },
+  ], opts);
+  sub.querySelector('.nautilus-beam').animate([
+    { opacity: 0, offset: 0 }, { opacity: 0, offset: 0.32 }, { opacity: 1, offset: 0.37 },
+    { opacity: 1, offset: 0.68 }, { opacity: 0, offset: 0.73 }, { opacity: 0, offset: 1 },
+  ], opts);
+  sub.querySelector('.nautilus-bubbles').animate([
+    { opacity: 0, transform: 'translateY(6px)', offset: 0 }, { opacity: 1, transform: 'translateY(2px)', offset: 0.07 },
+    { opacity: 0, transform: 'translateY(-5px)', offset: 0.17 }, { opacity: 0, transform: 'translateY(6px)', offset: 0.86 },
+    { opacity: 1, transform: 'translateY(2px)', offset: 0.91 }, { opacity: 0, transform: 'translateY(-5px)', offset: 1 },
+  ], opts);
+  const at = k => `translate(${x + dir * way * (k - 0.5) - w / 2}px, ${y - h / 2}px) scaleX(${dir})`;
+  const anim = sub.animate([
+    { transform: at(0), opacity: 0 }, { transform: at(0.05), opacity: 1, offset: 0.05 },
+    { transform: at(0.94), opacity: 1, offset: 0.94 }, { transform: at(1), opacity: 0 },
   ], opts);
   return { el, anim };
 }
