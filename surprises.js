@@ -39,13 +39,13 @@ const SURPRISES = [
   {
     id: 'santa',
     active: isAdvent,
-    chance: d => (d.getMonth() === 11 && d.getDate() === 24 ? 0.5 : 0.1),
+    chance: d => (d.getMonth() === 11 && d.getDate() === 24 ? 0.6 : 0.15),
     play: playSanta,
   },
   {
     id: 'newyear',
     active: d => newYearPlaces(d).length > 0,
-    chance: () => 0.5,
+    chance: () => 0.6,
     again: 0,      // in offenen Tabs nur zu jedem Jahreswechsel (next)
     next: nextNewYear,
     play: playFireworks,
@@ -53,7 +53,7 @@ const SURPRISES = [
   {
     id: 'pirates',      // Sprich-wie-ein-Pirat-Tag
     active: d => isBetweenDays(d, 9, 19, 19),
-    chance: () => 0.3,
+    chance: () => 0.4,
     play: playPirates,
   },
   {
@@ -62,20 +62,20 @@ const SURPRISES = [
       const evening = new Date(d.getTime() - 4 * HOUR);
       return isBetweenDays(evening, 4, 30, 30) || isBetweenDays(evening, 10, 31, 31);
     },
-    chance: () => 0.3,
+    chance: () => 0.4,
     play: playWitch,
   },
   {
     id: 'meteors',      // Perseiden und Geminiden um ihr Maximum
     active: d => isBetweenDays(d, 8, 10, 14) || isBetweenDays(d, 12, 12, 15),
-    chance: () => 0.2,
+    chance: () => 0.3,
     play: playMeteors,
   },
   {
     id: 'whale',
     active: () => true,
-    chance: () => 0.01,
-    again: 0.03,
+    chance: () => 0.02,
+    again: 0.05,
     play: playWhale,
   },
 ];
