@@ -96,6 +96,20 @@ const SURPRISES = [
     again: () => 0.05,
     play: playKraken,
   },
+  {
+    id: 'bigfoot',
+    active: () => true,
+    chance: () => 0.02,
+    again: () => 0.05,
+    play: playBigfoot,
+  },
+  {
+    id: 'yeti',
+    active: () => true,
+    chance: () => 0.02,
+    again: () => 0.05,
+    play: playYeti,
+  },
 ];
 
 // ---------- Ablauf ----------
@@ -474,9 +488,9 @@ const OCEAN_SPOTS = [
   [-15, -115], [-42, -125], [-45, -160], [-35, 80], [-46, 60], [-22, 85], [-48, 120],
 ];
 
-// Zufällige Stelle in Kartenpixeln, um die herum waagerecht „margin“ Platz ist; null, wenn keine im Ausschnitt liegt.
-function randomOceanSpot(margin) {
-  const spots = OCEAN_SPOTS.map(([lat, lon]) => ({ x: projX(lon), y: projY(lat) })).filter(p => onMap(p.x, p.y, -margin));
+// Zufällige der Stellen in Kartenpixeln, um die herum ringsum „margin“ Platz ist; null, wenn keine im Ausschnitt liegt.
+function randomSpot(places, margin) {
+  const spots = places.map(([lat, lon]) => ({ x: projX(lon), y: projY(lat) })).filter(p => onMap(p.x, p.y, -margin));
   return spots.length ? spots[Math.floor(Math.random() * spots.length)] : null;
 }
 
@@ -494,7 +508,7 @@ const WHALE_SVG = `<svg viewBox="0 0 64 52">
 
 function playWhale() {
   const w = 46, h = w * 52 / 64;
-  const spot = randomOceanSpot(w / 2);
+  const spot = randomSpot(OCEAN_SPOTS, w / 2);
   if (!spot) return null;
   const { x, y } = spot;
   const dir = Math.random() < 0.5 ? 1 : -1;
@@ -550,7 +564,7 @@ const NAUTILUS_SVG = `<svg viewBox="0 0 84 44">
 // Blasen kündigen das Boot an, es taucht mit dem Bug voran auf, fährt mit Licht ein Stück und taucht wieder ab.
 function playNautilus() {
   const w = 64, h = w * 44 / 84, way = 36;      // way: Fahrstrecke in px
-  const spot = randomOceanSpot((w + way) / 2);
+  const spot = randomSpot(OCEAN_SPOTS, (w + way) / 2);
   if (!spot) return null;
   const { x, y } = spot;
   const dir = Math.random() < 0.5 ? 1 : -1;
@@ -611,7 +625,7 @@ const KRAKEN_SVG = `<svg viewBox="0 0 84 56">
 // Ein Fangarm nach dem anderen kommt aus dem Wasser, dann der Kopf; er sieht sich um, blinzelt und versinkt vor den Armen.
 function playKraken() {
   const w = 64, h = w * 56 / 84;
-  const spot = randomOceanSpot(w / 2);
+  const spot = randomSpot(OCEAN_SPOTS, w / 2);
   if (!spot) return null;
   const { x, y } = spot;
   const dir = Math.random() < 0.5 ? 1 : -1;
@@ -643,6 +657,129 @@ function playKraken() {
   ], opts);
   const anim = kraken.animate([
     { opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.94 }, { opacity: 0 },
+  ], opts);
+  return { el, anim };
+}
+
+// ---------- Bigfoot ----------
+
+// Wo Bigfoot gesehen worden sein soll [Breite, Länge]: Wälder im pazifischen Nordwesten Nordamerikas.
+const BIGFOOT_SPOTS = [
+  [41.3, -122.5],      // Bluff Creek, Nordkalifornien
+  [44.3, -121.5],      // Kaskaden, Oregon
+  [47, -120.5],        // Kaskaden, Washington
+  [51, -120.5],        // British Columbia
+  [54.5, -124.5],
+];
+
+// Tanne mit Spitze bei (x, y) und Boden bei y = 50.
+const firSvg = (x, y) => {
+  const k = (50 - y) / 48;
+  return `<g transform="translate(${x} ${y}) scale(${k})"><path class="bigfoot-trunk" d="M-2 40H2V48H-2Z"/>
+    <path class="bigfoot-fir" d="M0 0L7 15H4L10 28H6L13 42H-13L-6 28H-10L-4 15H-7Z"/></g>`;
+};
+
+// Läuft nach rechts; der Ausschnitt endet in der Mitte der beiden äußeren Tannen, dahinter ist er unsichtbar.
+const BIGFOOT_SVG = `<svg viewBox="0 0 84 56">
+  <defs><clipPath id="bigfootGap"><rect x="14" y="-10" width="56" height="70"/></clipPath></defs>
+  <g clip-path="url(#bigfootGap)"><g class="bigfoot-walk">
+    <g class="bigfoot-far"><path class="bigfoot-limb late" d="M42 35L43 42L41.5 48.5H46"/><path class="bigfoot-arm" d="M43 24L45 31L48 36"/></g>
+    <path class="bigfoot-fur" d="M37 38Q34.5 28 37 22Q39 17.5 44 18.5Q48 21 47.5 28Q47.5 34 46.5 38Q42 40.5 37 38Z"/>
+    <path class="bigfoot-limb" d="M42 35L43 42L41.5 48.5H46"/>
+    <path class="bigfoot-arm late" d="M41 23L40.5 31L43.5 37"/>
+    <path class="bigfoot-fur" d="M39.5 21Q39 14 43 11Q45 10 47 12.5Q49.5 16 48.5 20Q46 23.5 41.5 22.5Z"/>
+    <g class="bigfoot-profile"><path class="bigfoot-face" d="M46.5 14.5Q49 14.5 48.8 16.5L50 18Q49.5 20.5 46.8 20.3Q45.2 17.5 46.5 14.5Z"/><circle class="bigfoot-eye" cx="47.6" cy="16" r=".6"/></g>
+    <g class="bigfoot-front"><ellipse class="bigfoot-face" cx="44" cy="17.4" rx="3.2" ry="3.4"/><circle class="bigfoot-eye" cx="42.8" cy="16.6" r=".75"/><circle class="bigfoot-eye" cx="45.2" cy="16.6" r=".75"/><path class="bigfoot-mouth" d="M42.8 19.2H45.2"/></g>
+  </g></g>
+  ${firSvg(5, 16)}${firSvg(79, 18)}${firSvg(14, 4)}${firSvg(70, 6)}
+  <path class="bigfoot-ground" d="M0 50H84"/>
+</svg>`;
+
+// Kommt hinter den Tannen hervor, schaut unterwegs wie im Film von 1967 in die Kamera und verschwindet hinter den nächsten.
+function playBigfoot() {
+  const w = 64, h = w * 56 / 84;
+  const spot = randomSpot(BIGFOOT_SPOTS, w / 2);
+  if (!spot) return null;
+  const { x, y } = spot;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const el = surpriseLayer();
+  const scene = surpriseSprite(el, w, h, BIGFOOT_SVG);
+  scene.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scaleX(${dir})`;
+
+  const opts = { duration: 14000, easing: 'linear', fill: 'both' };
+  const at = (dx, offset) => ({ transform: `translateX(${dx}px)`, offset });
+  scene.querySelector('.bigfoot-walk').animate([at(-38, 0), at(-38, 0.08), at(38, 0.92), at(38, 1)], opts);
+  const show = (sel, a, b) => scene.querySelector(sel).animate([
+    { opacity: a, offset: 0 }, { opacity: a, offset: 0.42 }, { opacity: b, offset: 0.44 },
+    { opacity: b, offset: 0.6 }, { opacity: a, offset: 0.62 }, { opacity: a, offset: 1 },
+  ], opts);
+  show('.bigfoot-profile', 1, 0);
+  show('.bigfoot-front', 0, 1);
+  const anim = scene.animate([
+    { opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.94 }, { opacity: 0 },
+  ], opts);
+  return { el, anim };
+}
+
+// ---------- Yeti ----------
+
+// Wo der Yeti hausen soll [Breite, Länge]: Himalaya von Nordindien bis Osttibet.
+const YETI_SPOTS = [
+  [31, 79],            // Garhwal
+  [28.7, 83.8],        // Annapurna
+  [28, 86.9],          // Mount Everest
+  [27.9, 90.4],        // Bhutan
+  [29.6, 95],          // Namcha Barwa
+];
+
+const YETI_ARM = '<path class="yeti-fur" d="M34 33Q27 31 24 22Q22.5 17 25.5 16Q28.5 15.5 29.5 20Q31 25 37 26Z"/><path class="yeti-claw" d="M24 17L22.5 14.5M25.7 16L25.3 13.2M27.5 16.5L28.3 14"/>';
+
+// Gipfel hinten, davor der Yeti, vorn eine Schneewehe, die ihn anfangs verdeckt; Boden bei y = 52.
+const YETI_SVG = `<svg viewBox="0 0 84 56">
+  <defs><clipPath id="yetiSnow"><rect x="-10" y="-20" width="104" height="70"/></clipPath></defs>
+  <path class="yeti-rock" d="M2 51L20 17L29 31L46 3L62 27L68 20L82 51Z"/>
+  <path class="yeti-snow" d="M20 17L14 28.3L18 26L20.5 30L23.5 26.5L26.3 26.8ZM46 3L36 19.5L41 17L45 22L49 16.5L55.4 17.1ZM68 20L62.7 26.4L66.5 27L69 30L72.8 30.6Z"/>
+  <g clip-path="url(#yetiSnow)"><g class="yeti-body">
+    <g class="yeti-arm">${YETI_ARM}</g>
+    <g transform="translate(84 0) scale(-1 1)"><g class="yeti-arm">${YETI_ARM}</g></g>
+    <path class="yeti-fur" d="M29 60Q28 40 31.5 31Q32 14 42 13Q52 14 52.5 31Q56 40 55 60L51 57L48 60L45 57L42 60L39 57L36 60L33 57Z"/>
+    <path class="yeti-face" d="M35.5 24Q35.5 18.5 39 19Q42 20.5 45 19Q48.5 18.5 48.5 24Q48.5 31.5 42 31.5Q35.5 31.5 35.5 24Z"/>
+    <circle class="yeti-eye" cx="39.3" cy="23" r="1.1"/><circle class="yeti-eye" cx="44.7" cy="23" r="1.1"/>
+    <g class="yeti-mouth"><ellipse class="yeti-eye" cx="42" cy="27.8" rx="3" ry="2.2"/><path class="yeti-tooth" d="M39.8 26.4H41.2L40.5 28ZM42.8 26.4H44.2L43.5 28Z"/></g>
+  </g></g>
+  <path class="yeti-snow" d="M0 52Q6 43 17 42Q26 35 41 37Q56 34 66 41Q78 42 84 52Z"/>
+  <g class="yeti-flakes"><circle cx="10" cy="12" r="1.2"/><circle cx="31" cy="6" r="1"/><circle cx="61" cy="9" r="1.2"/><circle cx="76" cy="14" r="1"/><circle cx="6" cy="30" r="1"/><circle cx="79" cy="32" r="1.2"/></g>
+</svg>`;
+
+// Lugt erst über die Schneewehe, richtet sich dann auf, brüllt mit erhobenen Armen und duckt sich wieder weg.
+function playYeti() {
+  const w = 64, h = w * 56 / 84;
+  const spot = randomSpot(YETI_SPOTS, w / 2);
+  if (!spot) return null;
+  const { x, y } = spot;
+  const el = surpriseLayer();
+  const scene = surpriseSprite(el, w, h, YETI_SVG);
+  scene.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px)`;
+
+  const opts = { duration: 13000, easing: 'linear', fill: 'both' };
+  const at = (dy, offset) => ({ transform: `translateY(${dy}px)`, easing: 'ease-in-out', offset });
+  scene.querySelector('.yeti-body').animate([
+    at(38, 0), at(38, 0.1), at(12, 0.2), at(12, 0.34), at(0, 0.42), at(0, 0.78), at(38, 0.9), at(38, 1),
+  ], opts);
+  const open = (k, offset) => ({ transform: `scaleY(${k})`, offset });
+  scene.querySelector('.yeti-mouth').animate([
+    open(0.2, 0), open(0.2, 0.44), open(1, 0.48), open(1, 0.68), open(0.2, 0.72), open(0.2, 1),
+  ], opts);
+  // Arme hängen zunächst hinter der Schneewehe und fuchteln beim Brüllen.
+  const turn = (deg, offset) => ({ transform: `rotate(${deg}deg)`, easing: 'ease-in-out', offset });
+  for (const arm of scene.querySelectorAll('.yeti-arm')) {
+    arm.animate([
+      turn(-75, 0), turn(-75, 0.38), turn(0, 0.46), turn(-14, 0.5), turn(4, 0.54), turn(-14, 0.58),
+      turn(4, 0.62), turn(-14, 0.66), turn(0, 0.7), turn(-75, 0.78), turn(-75, 1),
+    ], opts);
+  }
+  const anim = scene.animate([
+    { opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.94 }, { opacity: 0 },
   ], opts);
   return { el, anim };
 }
