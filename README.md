@@ -206,7 +206,7 @@ Den Namen in der Landessprache eintragen, bei nicht-lateinischer Schrift auf Eng
 
 ## Version
 
-1.35.0
+1.36.0
 
 ## Lizenz
 
