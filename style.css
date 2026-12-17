@@ -262,6 +262,12 @@ body {
 .whale-body, .whale-tail { fill: color-mix(in srgb, var(--accent) 65%, var(--text)); }
 .whale-eye { fill: var(--bg); }
 .whale-spout { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; transform-origin: 22px 22px; }
+.nautilus-boat { transform-origin: 42px 28px; }
+.nautilus-hull { fill: #6f8796; stroke: #33444f; stroke-width: 0.7; }
+.nautilus-brass { fill: #d0943f; stroke: #7a5220; stroke-width: 0.5; stroke-linejoin: round; }
+.nautilus-seam { fill: none; stroke: #33444f; stroke-width: 0.6; opacity: 0.7; }
+.nautilus-window { fill: #ffe28a; stroke: #d0943f; stroke-width: 0.8; }
+.nautilus-bubbles { fill: none; stroke: var(--text); stroke-width: 0.9; }
 @keyframes pirate-roll { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
 .witch-straw { fill: #d9a441; }
