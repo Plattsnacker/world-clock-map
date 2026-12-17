@@ -1,6 +1,6 @@
 'use strict';
 
-// Kleine Überraschungen: seltene, saisonale Animationen über der Karte (Einstellung „surprises“).
+// Kleine Überraschungen: seltene, teils saisonale Animationen über der Karte (Einstellung „surprises“).
 // Sie laufen als SVG oder kleines eigenes Canvas in einer Ebene über der Karte, damit diese
 // währenddessen nicht neu gezeichnet wird, und nehmen keine Mausereignisse an.
 //
@@ -51,9 +51,10 @@ const SURPRISES = [
     play: playFireworks,
   },
   {
-    id: 'pirates',      // Sprich-wie-ein-Pirat-Tag
-    active: d => isBetweenDays(d, 9, 19, 19),
-    chance: () => 0.4,
+    id: 'pirates',
+    active: () => true,
+    chance: () => 0.02,
+    again: 0.05,
     play: playPirates,
   },
   {
@@ -84,6 +85,13 @@ const SURPRISES = [
     chance: () => 0.02,
     again: 0.05,
     play: playNautilus,
+  },
+  {
+    id: 'kraken',
+    active: () => true,
+    chance: () => 0.02,
+    again: 0.05,
+    play: playKraken,
   },
 ];
 
@@ -457,7 +465,7 @@ function playPirates() {
 
 // ---------- Hohe See ----------
 
-// Stellen weit weg von Land [Breite, Länge], für Wal und Nautilus.
+// Stellen weit weg von Land [Breite, Länge], für Wal, Nautilus und Riesenkrake.
 const OCEAN_SPOTS = [
   [40, -42], [52, -30], [28, -45], [-30, -18], [-46, -25], [45, -150], [33, -140], [42, 175],
   [-15, -115], [-42, -125], [-45, -160], [-35, 80], [-46, 60], [-22, 85], [-48, 120],
@@ -566,6 +574,72 @@ function playNautilus() {
   const anim = sub.animate([
     { transform: at(0), opacity: 0 }, { transform: at(0.05), opacity: 1, offset: 0.05 },
     { transform: at(0.94), opacity: 1, offset: 0.94 }, { transform: at(1), opacity: 0 },
+  ], opts);
+  return { el, anim };
+}
+
+// ---------- Riesenkrake ----------
+
+// Linke Fangarme (außen, innen), rechts gespiegelt; Wasserlinie bei y = 46.
+const KRAKEN_ARMS = [
+  `<g class="kraken-sway"><path class="kraken-skin" d="M10 66C9 48 17 39 17 30C17 23 11 20 8 23C6 25 7.5 28 10 27C8 30 3 28 3.5 23C4 15 14 12 19.5 19C26 28 19 44 20 66Z"/>
+    <g class="kraken-sucker"><circle cx="18.6" cy="26" r="1.2"/><circle cx="18.6" cy="31.5" r="1.3"/><circle cx="17.2" cy="37" r="1.4"/><circle cx="15.6" cy="42.5" r="1.5"/></g></g>`,
+  `<g class="kraken-sway late"><path class="kraken-skin" d="M21 66C21 53 26 46 25 39C24 34 19.5 33.5 18 36C17 38 19 39.5 20.5 38.5C19 41.5 14 40 15 35.5C16.5 29 25.5 28.5 29 35C32 42 29 53 30 66Z"/>
+    <g class="kraken-sucker"><circle cx="26.8" cy="37" r="1"/><circle cx="27" cy="41.5" r="1.1"/></g></g>`,
+];
+
+const KRAKEN_SVG = `<svg viewBox="0 0 84 56">
+  <defs><clipPath id="krakenWater"><rect x="-20" y="-20" width="124" height="66"/></clipPath></defs>
+  <g clip-path="url(#krakenWater)">
+    <g class="kraken-head">
+      <path class="kraken-skin" d="M30 66Q33 50 30 41C23 28 29 10 42 10C55 10 61 28 54 41Q51 50 54 66Z"/>
+      <g class="kraken-spot"><circle cx="38" cy="17" r="1.8"/><circle cx="45.5" cy="15.5" r="1.2"/><circle cx="47" cy="21" r="2"/><circle cx="40.5" cy="23" r="1.1"/></g>
+      <g class="kraken-eyes"><circle class="kraken-eye" cx="36" cy="34" r="4"/><circle class="kraken-eye" cx="48" cy="34" r="4"/>
+        <g class="kraken-pupils"><rect x="33.6" y="33" width="4.8" height="2.2" rx="1.1"/><rect x="45.6" y="33" width="4.8" height="2.2" rx="1.1"/></g></g>
+    </g>
+    <g class="kraken-arm">${KRAKEN_ARMS[0]}</g>
+    <g transform="translate(84 0) scale(-1 1)"><g class="kraken-arm">${KRAKEN_ARMS[0]}</g></g>
+    <g class="kraken-arm">${KRAKEN_ARMS[1]}</g>
+    <g transform="translate(84 0) scale(-1 1)"><g class="kraken-arm">${KRAKEN_ARMS[1]}</g></g>
+  </g>
+  <path class="sea-line" d="M2 46Q7 43.5 12 46T22 46T32 46T42 46T52 46T62 46T72 46T82 46M14 51Q19 49 24 51T34 51T44 51T54 51T64 51"/>
+</svg>`;
+
+// Ein Fangarm nach dem anderen kommt aus dem Wasser, dann der Kopf; er sieht sich um, blinzelt und versinkt vor den Armen.
+function playKraken() {
+  const w = 64, h = w * 56 / 84;
+  const spot = randomOceanSpot(w / 2);
+  if (!spot) return null;
+  const { x, y } = spot;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const el = surpriseLayer();
+  const kraken = surpriseSprite(el, w, h, KRAKEN_SVG);
+  kraken.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px) scaleX(${dir})`;
+
+  const opts = { duration: 14000, easing: 'linear', fill: 'both' };
+  const rise = (part, [up0, up1, down0, down1]) => {
+    const below = { transform: 'translateY(42px)', easing: 'ease-in-out' }, above = { transform: 'none', easing: 'ease-in-out' };
+    part.animate([
+      { ...below, offset: 0 }, { ...below, offset: up0 }, { ...above, offset: up1 },
+      { ...above, offset: down0 }, { ...below, offset: down1 }, { ...below, offset: 1 },
+    ], opts);
+  };
+  const arms = kraken.querySelectorAll('.kraken-arm');
+  rise(arms[0], [0.05, 0.16, 0.8, 0.92]);
+  rise(arms[1], [0.11, 0.22, 0.77, 0.89]);
+  rise(arms[2], [0.17, 0.27, 0.73, 0.84]);
+  rise(arms[3], [0.2, 0.3, 0.71, 0.82]);
+  rise(kraken.querySelector('.kraken-head'), [0.25, 0.4, 0.66, 0.8]);
+  const look = (dx, offset) => ({ transform: `translateX(${dx}px)`, offset });
+  kraken.querySelector('.kraken-pupils').animate([
+    look(0, 0), look(0, 0.42), look(-1.4, 0.44), look(-1.4, 0.49), look(1.4, 0.52), look(1.4, 0.57), look(0, 0.59), look(0, 1),
+  ], opts);
+  const lid = (k, offset) => ({ transform: `scaleY(${k})`, offset });
+  kraken.querySelector('.kraken-eyes').animate([
+    lid(1, 0), lid(1, 0.61), lid(0.1, 0.618), lid(1, 0.626), lid(1, 1),
+  ], opts);
+  const anim = kraken.animate([
+    { opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.94 }, { opacity: 0 },
   ], opts);
   return { el, anim };
 }

@@ -268,6 +268,15 @@ body {
 .nautilus-seam { fill: none; stroke: #33444f; stroke-width: 0.6; opacity: 0.7; }
 .nautilus-window { fill: #ffe28a; stroke: #d0943f; stroke-width: 0.8; }
 .nautilus-bubbles { fill: none; stroke: var(--text); stroke-width: 0.9; }
+.kraken-skin { fill: #b5483f; stroke: #5e1f22; stroke-width: 0.7; stroke-linejoin: round; }
+.kraken-spot { fill: #8c3034; }
+.kraken-sucker { fill: #f0b9a0; }
+.kraken-eye { fill: #ffd75e; stroke: #5e1f22; stroke-width: 0.7; }
+.kraken-eyes { transform-origin: 42px 34px; }
+.kraken-pupils { fill: #1d0d10; }
+.kraken-sway { transform-origin: 18px 56px; animation: kraken-sway 1.9s ease-in-out infinite alternate; }
+.kraken-sway.late { animation-duration: 1.5s; animation-delay: -0.8s; }
+@keyframes kraken-sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @keyframes pirate-roll { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
 .witch-straw { fill: #d9a441; }
