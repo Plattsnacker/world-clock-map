@@ -12,9 +12,10 @@
 //   play(d, demo): startet die Animation und liefert { el, anim } oder null, wenn kein Platz ist;
 //              demo = über den Testparameter gestartet, also womöglich außerhalb der Saison
 //
-// Zum Testen außerhalb der Saison: newtab.html?surprise=<id>, z. B. ?surprise=santa, oder ?surprise=all für alle zugleich.
+// Zum Testen außerhalb der Saison: newtab.html?surprise=<id>, z. B. ?surprise=santa, oder ?surprise=all für alle zugleich,
+// mehrere mit Komma getrennt: ?surprise=whale,kraken.
 
-// Vorschau: Die hier genannte Überraschung (id oder 'all') startet beim Öffnen jedes Tabs sofort,
+// Vorschau: Die hier genannten Überraschungen (id, mehrere mit Komma getrennt, oder 'all') starten beim Öffnen jedes Tabs sofort,
 // unabhängig von Datum und Zufall, wie mit ?surprise=<id>. Für den normalen Betrieb leer lassen.
 const SURPRISE_PREVIEW = '';
 const SURPRISE_FIRST_DELAY = [3000, 8000];             // ms nach dem Öffnen des Tabs
@@ -113,8 +114,8 @@ function setSurprises(on) {
   if (!on) { cancelSurprise(); return; }
 
   const now = new Date();
-  const id = new URLSearchParams(location.search).get('surprise') || SURPRISE_PREVIEW;
-  const demo = SURPRISES.filter(s => id === 'all' || s.id === id);
+  const ids = (new URLSearchParams(location.search).get('surprise') || SURPRISE_PREVIEW).split(',');
+  const demo = SURPRISES.filter(s => ids.includes('all') || ids.includes(s.id));
   const first = demo.length ? null : pickSurprise(now, s => s.chance(now));
   if (demo.length) scheduleSurprise([500, 500], demo, true);
   else if (first) scheduleSurprise(SURPRISE_FIRST_DELAY, [first]);
