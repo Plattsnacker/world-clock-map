@@ -7,7 +7,7 @@
 // Jeder Eintrag in SURPRISES hat
 //   active(d): passt der Zeitpunkt (Ortszeit)?
 //   chance(d): Wahrscheinlichkeit, dass die Überraschung kurz nach dem Öffnen des Tabs kommt
-//   again:     Wahrscheinlichkeit je späterem Versuch in offenen Tabs (ohne Angabe 1)
+//   again(d):  Wahrscheinlichkeit je späterem Versuch in offenen Tabs (ohne Angabe 1)
 //   next(d):   optional, fester Startzeitpunkt (ms) nach d, unabhängig vom Zufall
 //   play(d, demo): startet die Animation und liefert { el, anim } oder null, wenn kein Platz ist;
 //              demo = über den Testparameter gestartet, also womöglich außerhalb der Saison
@@ -35,6 +35,8 @@ function isAdvent(d) {
 // Liegt das Datum (Monat 1 … 12) zwischen den beiden Tagen einschließlich?
 const isBetweenDays = (d, month, from, to) => d.getMonth() + 1 === month && d.getDate() >= from && d.getDate() <= to;
 
+const isPirateDay = d => isBetweenDays(d, 9, 19, 19);
+
 const SURPRISES = [
   {
     id: 'santa',
@@ -46,15 +48,15 @@ const SURPRISES = [
     id: 'newyear',
     active: d => newYearPlaces(d).length > 0,
     chance: () => 0.6,
-    again: 0,      // in offenen Tabs nur zu jedem Jahreswechsel (next)
+    again: () => 0,      // in offenen Tabs nur zu jedem Jahreswechsel (next)
     next: nextNewYear,
     play: playFireworks,
   },
   {
-    id: 'pirates',
+    id: 'pirates',      // ganzjährig, am Sprich-wie-ein-Pirat-Tag (19. September) deutlich häufiger
     active: () => true,
-    chance: () => 0.02,
-    again: 0.05,
+    chance: d => (isPirateDay(d) ? 0.4 : 0.02),
+    again: d => (isPirateDay(d) ? 1 : 0.05),
     play: playPirates,
   },
   {
@@ -76,21 +78,21 @@ const SURPRISES = [
     id: 'whale',
     active: () => true,
     chance: () => 0.02,
-    again: 0.05,
+    again: () => 0.05,
     play: playWhale,
   },
   {
     id: 'nautilus',      // Kapitän Nemos U-Boot aus „20.000 Meilen unter dem Meer“
     active: () => true,
     chance: () => 0.02,
-    again: 0.05,
+    again: () => 0.05,
     play: playNautilus,
   },
   {
     id: 'kraken',
     active: () => true,
     chance: () => 0.02,
-    again: 0.05,
+    again: () => 0.05,
     play: playKraken,
   },
 ];
@@ -138,7 +140,7 @@ function shuffled(list) {
 function scheduleSurprise([lo, hi], chosen, demo = false) {
   surpriseTimer = setTimeout(() => {
     const now = new Date();
-    const next = chosen || [pickSurprise(now, s => s.again ?? 1)].filter(Boolean);
+    const next = chosen || [pickSurprise(now, s => (s.again ? s.again(now) : 1))].filter(Boolean);
     for (const s of next) startSurprise(s, now, demo);
     scheduleSurprise(SURPRISE_PAUSE);
   }, randomBetween(lo, hi));
