@@ -42,7 +42,7 @@ const SURPRISES = [
   {
     id: 'santa',
     active: isAdvent,
-    chance: d => (d.getMonth() === 11 && d.getDate() === 24 ? 0.6 : 0.15),
+    chance: d => (d.getMonth() === 11 && d.getDate() === 24 ? 0.7 : 0.2),
     play: playSanta,
   },
   {
